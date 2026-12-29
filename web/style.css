@@ -121,3 +121,6 @@ dialog{background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-r
 .duo .views{aspect-ratio:8/5;width:min(100cqw,160cqh)}.vpick button{min-width:0}
 @media(max-width:900px){.duo .views{width:min(100%,160vh)}}
 @media(max-width:620px){.duo .views{aspect-ratio:auto;width:100%}.duo .vp{aspect-ratio:4/5}.views[data-vp=pos] [data-v=pos],.views[data-vp=img] [data-v=img]{display:block}}
+/* 宽屏：首页和顶栏一起加宽 */
+@media(min-width:1280px){.home{--wide:94vw}.w{max-width:var(--wide)}.hbar{max-width:calc(94vw - 8px)}}
+@media(min-width:1500px){.home{--wide:clamp(1410px,88vw,2000px)}.hbar{max-width:calc(clamp(1410px,88vw,2000px) - 8px)}.home .hero h1{font-size:72px}:lang(zh) .home .hero h1{font-size:68px}.hero p{font-size:21px}.model{height:min(780px,calc(100vh - 120px))}.hero{min-height:min(900px,calc(100vh - 84px))}.home h2{font-size:36px}.grid{gap:24px}.card .h3{font-size:22px}}
