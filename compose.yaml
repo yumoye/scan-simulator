@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+    volumes: ["./data:/data"]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE: ${SITE:?请在 .env 里填写网址}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+volumes:
+  caddy:
