@@ -1,11 +1,11 @@
-/* MRI 成像模拟，各部位共用。坐标：RAS，单位 mm（+x 右，+y 前，+z 上）。可在浏览器和 Node 中运行。 */
+/* MRI simulation shared by all regions. Coordinates: RAS in mm (+x right, +y front, +z up). Runs in the browser and in Node. */
 (function (root) {
 'use strict';
 const N = 256;
 
-/* ---------- 组织参数 ----------
-   白质、灰质、肌肉 T1/T2：Stanisz 等测量值（见 Sensors 2014 表 3）。
-   脑脊液、脂肪、T2*、ADC 为教学用近似值。 */
+/* ---------- Tissue parameters ----------
+   White matter, grey matter and muscle T1/T2: measured by Stanisz et al. (see Sensors 2014, table 3).
+   CSF, fat, T2* and ADC are teaching approximations. */
 const TISSUE = {
   3: {
     wm: { T1: 1084, T2: 69, T2s: 50, PD: .70, ADC: .72 }, gm: { T1: 1820, T2: 99, T2s: 58, PD: .82, ADC: .82 },
@@ -21,7 +21,7 @@ const TISSUE = {
   }
 };
 
-/* 其他部位的组织。软骨、肝、肾、脾、胰、椎间盘、脊髓、血液等取文献中的常见数值并取整，属教学用近似值。 */
+/* Tissues of the other regions. Cartilage, liver, kidney, spleen, pancreas, disc, cord, blood and others use rounded literature values as teaching approximations. */
 Object.assign(TISSUE[3], {
   fluid: { T1: 4000, T2: 1200, T2s: 400, PD: 1, ADC: 2.8 }, disc: { T1: 1350, T2: 95, T2s: 40, PD: .85, ADC: 1.6 }, cord: { T1: 1050, T2: 78, T2s: 42, PD: .75, ADC: .9 },
   cart: { T1: 1240, T2: 40, T2s: 25, PD: .8, ADC: 1.3 }, liver: { T1: 809, T2: 42, T2s: 22, PD: .75, ADC: 1.1 }, spleen: { T1: 1328, T2: 61, T2s: 25, PD: .8, ADC: .8 },
@@ -31,11 +31,11 @@ Object.assign(TISSUE[3], {
 });
 for (const k in TISSUE[3]) if (!TISSUE[1.5][k]) { const t = TISSUE[3][k]; TISSUE[1.5][k] = { ...t, T1: t.T1 * .78, T2: t.T2 * 1.05, T2s: t.T2s * 1.4 }; }
 
-/* ---------- 向量 ---------- */
+/* ---------- Vectors ---------- */
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-function rotAbout(ax, deg, v) {           // 罗德里格斯旋转
+function rotAbout(ax, deg, v) {           // Rodrigues rotation
   const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), d = dot(ax, v) * (1 - c);
   const x = [ax[1] * v[2] - ax[2] * v[1], ax[2] * v[0] - ax[0] * v[2], ax[0] * v[1] - ax[1] * v[0]];
   return [v[0] * c + x[0] * s + ax[0] * d, v[1] * c + x[1] * s + ax[1] * d, v[2] * c + x[2] * s + ax[2] * d];
@@ -45,7 +45,7 @@ const BASE = {
   sag: { u: [0, -1, 0], v: [0, 0, -1], n: [1, 0, 0] },
   cor: { u: [-1, 0, 0], v: [0, 0, -1], n: [0, 1, 0] }
 };
-/* 头部姿态：pitch 点头、yaw 转头、roll 侧倾 */
+/* Head pose: pitch nods, yaw turns, roll tilts */
 function makePose(o) {
   const r = v => rotAbout([0, 0, 1], o.yaw || 0, rotAbout([0, 1, 0], o.roll || 0, rotAbout([1, 0, 0], o.pitch || 0, v)));
   return { ex: r([1, 0, 0]), ey: r([0, 1, 0]), ez: r([0, 0, 1]), t: o.t || [0, 0, 0] };
@@ -53,7 +53,7 @@ function makePose(o) {
 const toScan = (P, p) => [0, 1, 2].map(i => P.ex[i] * p[0] + P.ey[i] * p[1] + P.ez[i] * p[2] + P.t[i]);
 const toHead = (P, q) => { const d = add(q, P.t, -1); return [dot(P.ex, d), dot(P.ey, d), dot(P.ez, d)]; };
 
-/* ---------- 体模文件（灰度 PNG，直接解码，避免画布改动数值） ---------- */
+/* ---------- Phantom files (greyscale PNG decoded directly, so that a canvas cannot alter the values) ---------- */
 async function decodePNG(buf) {
   const b = new Uint8Array(buf), dv = new DataView(buf); let p = 8, w = 0, h = 0; const parts = [];
   while (p < b.length) {
@@ -81,7 +81,7 @@ async function loadPhantom(png, meta) {
   return { ...meta, A: d.subarray(0, n), B: d.subarray(n, 2 * n), org: meta.origin, ctr };
 }
 
-/* ---------- 信号方程 ---------- */
+/* ---------- Signal equations ---------- */
 function signal(p, t) {
   const E = Math.exp;
   if (p.type === 'GRE' || p.type === 'LAVA' || p.type === 'TOF') {
@@ -90,24 +90,24 @@ function signal(p, t) {
   }
   if (p.type === 'FLAIR') return Math.abs(t.PD * (1 - 2 * E(-p.ti / t.T1) + E(-p.tr / t.T1))) * E(-p.te / t.T2);
   if (p.type === 'DWI') return t.PD * (1 - E(-p.tr / t.T1)) * E(-p.te / t.T2) * E(-(p.bNow || 0) * t.ADC / 1000);
-  if (p.type === 'SSFSE') return t.PD * E(-p.te / t.T2);        // 每层只激发一次，没有 T1 饱和
+  if (p.type === 'SSFSE') return t.PD * E(-p.te / t.T2);        // Each slice is excited once, so there is no T1 saturation
   return t.PD * (1 - E(-p.tr / t.T1)) * E(-p.te / t.T2);
 }
-/* 3D TOF：血液进入层块后不断被激发，越往上越饱和 */
+/* 3D TOF: blood is excited repeatedly after entering the slab and saturates as it moves up */
 function inflow(p, mm) {
   const t = TISSUE[3].blood, a = p.fa * Math.PI / 180, c = Math.cos(a), e = Math.exp(-p.tr / t.T1), ss = (1 - e) / (1 - c * e), n = Math.max(0, mm) / (180 * p.tr / 1000);
   return t.PD * Math.sin(a) * (ss + (1 - ss) * Math.pow(Math.max(0, c * e), n)) * Math.exp(-p.te / t.T2s);
 }
-/* 总层数：TOF 由多个层块拼成 */
+/* Total slices: a TOF is built from several slabs */
 const count = p => p.type === 'TOF' ? p.slabs * p.nsl - (p.slabs - 1) * Math.min(p.ovl, p.nsl - 2) : p.nsl;
-/* 呼吸引起的位移（mm） */
+/* Displacement caused by breathing (mm) */
 function respAmp(p, env, c) {
   if (!env.resp) return 0; const m = p.resp || 'free';
   if (m === 'bh') { const over = c.hold - (env.hold || 20); return over <= 0 ? .3 : Math.min(8, 2.2 + over * .4); }
   return m === 'rtr' ? 1.1 : 8;
 }
 
-/* ---------- 由参数推算时间、信噪比、限制 ---------- */
+/* ---------- Time, SNR and limits from the parameters ---------- */
 const FAT_PPM = 3.5, GAMMA = 42.577;
 function calc(p, env) {
   const r = { errors: [], warn: [] }, ro = 1000 / p.bw;
@@ -180,7 +180,7 @@ function fft1(re, im, o, st, inv) {
 function fft2(re, im, inv) { for (let i = 0; i < N; i++) fft1(re, im, i * N, 1, inv); for (let i = 0; i < N; i++) fft1(re, im, i, N, inv); }
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-/* ---------- 体模采样 ---------- */
+/* ---------- Phantom sampling ---------- */
 function luts(S, H) {
   const a = new Float32Array(256), bw = new Float32Array(256), bf = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
@@ -190,7 +190,7 @@ function luts(S, H) {
   }
   return { a, bw, bf };
 }
-/* 气体—组织交界造成的磁场不均匀（头部坐标，Hz@3T） */
+/* Field inhomogeneity at air-tissue boundaries (head coordinates, Hz at 3T) */
 const FIELD = [[0, 42, -30, 150, 17], [44, -28, -36, 110, 13], [-44, -28, -36, 110, 13]];
 function fieldAt(h, b0, F) { let f = 0; for (const [x, y, z, a, s] of F) { const d = ((h[0] - x) ** 2 + (h[1] - y) ** 2 + (h[2] - z) ** 2) / (2 * s * s); if (d < 8) f += a * Math.exp(-d); } return f * b0 / 3; }
 function lesionFrac(L, x, y, z) {
@@ -199,7 +199,7 @@ function lesionFrac(L, x, y, z) {
   return d < .8 ? 1 : d > 1.1 ? 0 : (1.1 - d) / .3;
 }
 
-/* 在平面上采样：c0 为左上角，du/dv 为每像素步长；结果累加到 out */
+/* Sample on a plane: c0 is the top left corner, du/dv the step per pixel; results are added to out */
 function sample(H, P, c0, du, dv, la, lb, out, w, opt) {
   const { A, B, dim: [nx, ny, nz], org, vox: vx } = H, iv = 1 / vx, gen = !!H.tis, em = /z-/.test(H.ext), ep = /z\+/.test(H.ext), sn = H.sens, zt = nz - 1.001, zl = org[2] - 70, zh = org[2] + nz * vx + 70, nxy = nx * ny, o = toHead(P, c0), M = v => [dot(P.ex, v), dot(P.ey, v), dot(P.ez, v)];
   const a = M(du), b = M(dv), les = opt.les, disp = opt.disp;
@@ -208,7 +208,7 @@ function sample(H, P, c0, du, dv, la, lb, out, w, opt) {
     if (gen ? hz < zl || hz > zh : hx < -130 || hx > 130 || hy < -160 || hy > 130 || hz > 120 || hz < -170) continue;
     if (disp) { const s = disp(hx, hy, hz); if (s) { hx += s * opt.pd[0]; hy += s * opt.pd[1]; hz += s * opt.pd[2]; } }
     const x = (hx - org[0]) * iv, y = (hy - org[1]) * iv; let z = (hz - org[2]) * iv;
-    if (z < 1 && em) z = 1; if (z > zt && ep) z = zt;   // 数据边界以外沿用最后一层
+    if (z < 1 && em) z = 1; if (z > zt && ep) z = zt;   // Outside the data, repeat the last slice
     if (x < 0 || y < 0 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1 || z < 0) continue;
     const xi = x | 0, yi = y | 0, zi = z | 0, fx = x - xi, fy = y - yi, fz = z - zi, q = zi * nxy + yi * nx + xi;
     const e = (1 - fx) * (1 - fy), f = fx * (1 - fy), g = (1 - fx) * fy, h = fx * fy, gz = 1 - fz, q2 = q + nxy;
@@ -216,13 +216,13 @@ function sample(H, P, c0, du, dv, la, lb, out, w, opt) {
       + fz * (e * (la[A[q2]] + lb[B[q2]]) + f * (la[A[q2 + 1]] + lb[B[q2 + 1]]) + g * (la[A[q2 + nx]] + lb[B[q2 + nx]]) + h * (la[A[q2 + nx + 1]] + lb[B[q2 + nx + 1]]));
     if (les && les.length && (A[q] || A[q + 1] || A[q + nx] || gen && B[q])) for (const L of les) { const t = lesionFrac(L, hx, hy, hz); if (t) s = s * (1 - t) + L.S * t; }
     if (sn) { const d = Math.sqrt(((hx - sn[0][0]) / sn[1][0]) ** 2 + ((hy - sn[0][1]) / sn[1][1]) ** 2 + ((hz - sn[0][2]) / sn[1][2]) ** 2); if (d > 1) s *= Math.max(0, 1 - (d - 1) * 2); }
-    else if (hz < -80) s *= Math.max(0, 1 + (hz + 80) / 60);  // 线圈边缘信号下降
+    else if (hz < -80) s *= Math.max(0, 1 + (hz + 80) / 60);  // Signal falls off at the edge of the coil
     if (opt.mod) s *= opt.mod(hx, hy, hz);
     out[i] += s * w;
   }
 }
 
-/* 定位像：固定的快速 T1 加权图像 */
+/* Localizer: fixed fast T1-weighted images */
 function localizer(H, view, pos, pose, env) {
   const b = BASE[view], fov = H.lfov || 280, px = fov / N, out = new Float32Array(N * N), LS = { wm: .8, gm: .55, csf: .18, mus: .42, fat: .95 };
   if (H.tis) for (const k in TISSUE[3]) LS[k] = Math.min(1.05, signal({ type: 'TSE', tr: 1500, te: 70 }, TISSUE[3][k]) * 3); if (H.tis) { LS.fat = .8; LS.blood *= .15; }
@@ -239,14 +239,14 @@ function metalMod(env, type, bw, b0) {
   return (x, y, z) => { const d = Math.sqrt((x - m[0]) ** 2 + (y - m[1]) ** 2 + (z - m[2]) ** 2) / R; return d < .85 ? .02 : d < 1 ? .02 + (d - .85) * 11 : d < 1.12 ? 1.7 : 1; };
 }
 
-/* 层组中第 i 层的中心 */
+/* Center of slice i in a slice group */
 function sliceCenter(p, g, i) { return add(g.c, g.n, (i - (count(p) - 1) / 2) * p.thk * (1 + p.gap / 100)); }
-function frame(p, g) {                    // 读出/相位方向与对应 FOV
+function frame(p, g) {                    // Read-out and phase directions and their FOV
   const c = calc(p, { b0: 3 });
   return p.pdir === 'v' ? { rd: g.u, pd: g.v, fr: p.fov, fp: c.fovP, fu: p.fov, fv: c.fovP } : { rd: g.v, pd: g.u, fr: p.fov, fp: c.fovP, fu: c.fovP, fv: p.fov };
 }
 
-/* 单层成像。返回 N×N 图像，行=v 方向，列=u 方向 */
+/* Image one slice. Returns an N x N image, rows along v, columns along u */
 function scan(H, p, g, i, pose, env, seed, map) {
   if (p.type === 'DWI' && map === 'adc') {
     const s0 = scan(H, p, g, i, pose, env, seed, 'b0'), s1 = scan(H, p, g, i, pose, env, seed, 'dwi'), out = new Float32Array(N * N);
@@ -256,8 +256,8 @@ function scan(H, p, g, i, pose, env, seed, map) {
   const c = calc(p, env), F = frame(p, g), T = TISSUE[env.b0], q = { ...p, bNow: p.type === 'DWI' && map !== 'b0' ? p.b : 0 };
   const S = {}; for (const k in T) S[k] = signal(q, T[k]);
   if (p.fs) S.fat *= p.type === 'TSE' ? .1 : .06;
-  if (S.blood && !['GRE', 'LAVA', 'TOF'].includes(p.type)) S.blood *= .12;     // 自旋回波类序列的流空
-  if (p.type === 'TOF') {                       // 该层在层块中的位置决定血液饱和程度与层块边缘信号
+  if (S.blood && !['GRE', 'LAVA', 'TOF'].includes(p.type)) S.blood *= .12;     // Flow voids in spin echo sequences
+  if (p.type === 'TOF') {                       // Position of the slice in its slab sets blood saturation and the signal at slab edges
     const ov = Math.min(p.ovl, p.nsl - 2), st = p.nsl - ov, up = g.n[2] >= 0, k = up ? i : c.n - 1 - i; let sl = 0; while (sl < p.slabs - 1 && k >= sl * st + p.nsl - ov / 2) sl++;
     const u = k - sl * st, e = Math.min(u, p.nsl - 1 - u) / Math.max(1, p.nsl * .13), pf = e >= 1 ? 1 : .35 + .65 * e;
     S.blood = inflow(p, (u + .5) * p.thk); for (const t in S) S[t] *= pf;
@@ -284,7 +284,7 @@ function scan(H, p, g, i, pose, env, seed, map) {
   }
   for (let k = 0; k < buf.length; k++) re[k] = buf[k];
   fft2(re, im, false);
-  /* k 空间：矩阵截断、回波链衰减、运动、噪声。行 = 相位编码 */
+  /* k-space: matrix truncation, echo train decay, motion, noise. Rows are phase encoding */
   const r = rng(seed * 7919 + i * 104729 + (map === 'dwi' ? 13 : 0)), gs = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.2831853 * r());
   const nx = Math.min(N, p.nx), ny = Math.min(N, c.ny), sk = c.sigma * N * N / Math.sqrt(nx * ny);
   const tse = p.type === 'TSE' || p.type === 'FLAIR', ss = p.type === 'SSFSE', nsh = ss ? 1 : tse ? Math.max(1, Math.round(c.ny / p.etl)) : p.type === 'GRE' || p.type === 'LAVA' || p.type === 'TOF' ? c.ny : 1;
@@ -313,8 +313,8 @@ function scan(H, p, g, i, pose, env, seed, map) {
   return out;
 }
 
-/* ---------- 几何与质量评价 ---------- */
-/* tgt：{n, u} 为体模坐标中的目标层面法线和行方向；cov 为应覆盖的点 */
+/* ---------- Geometry and quality checks ---------- */
+/* tgt: {n, u} are the target slice normal and row direction in phantom coordinates; cov lists the points to cover */
 function assess(H, p, g, pose, env, tgt, cov, ok) {
   const c = calc(p, env), F = frame(p, g), half = (c.n * p.thk + (c.n - 1) * p.thk * p.gap / 100) / 2, V = v => add(toScan(pose, v), pose.t, -1);
   const deg = x => Math.acos(Math.min(1, Math.abs(x))) * 180 / Math.PI, pts = H.cov[cov];

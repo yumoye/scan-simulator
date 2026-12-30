@@ -1,4 +1,4 @@
-/* 各部位共用的问诊、准备事项、头部病例和厂商参数名称。 */
+/* Shared questions and preparation, head cases and vendor parameter names. */
 (function (root) {
 'use strict';
 const ASK = [
@@ -45,13 +45,13 @@ const CASES = [
 const PREP = [
   { k: 'metal', t: '再次检查并取下发卡、首饰、皮带、手表等金属', why: '金属可能被磁体吸引，也会让图像局部缺失。' },
   { k: 'ear', t: '戴好耳塞或耳罩', why: '扫描噪声大，没有听力保护不能开始。' },
-  { k: 'pad' },   // 文字由各部位提供
+  { k: 'pad' },   // Text supplied by each region
   { k: 'ball', t: '交给患者报警球并试按一次', why: '患者不适时能随时呼叫。' },
   { k: 'skin', t: '双手双脚不交叉，皮肤与磁体内壁之间加垫', why: '皮肤相互接触会形成回路，有灼伤风险。' },
   { k: 'cable', t: '线圈和监护导线拉直，不打圈，不贴皮肤', why: '导线成环会发热，有灼伤风险。' }
 ];
-/* 厂商层：同一套内部参数，用各厂商自己的名称、单位和选项显示。
-   以后加入飞利浦、西门子、联影时，在 VENDORS 里各加一项即可。 */
+/* Vendor layer: one set of internal parameters shown with each vendor's names, units and options.
+   To add a vendor, add an entry to VENDORS. */
 const F = (k, label, unit, min, max, step, tip, o = {}) => ({ k, label, unit, min, max, step, tip, get: p => p[k], set: (p, v) => { p[k] = v; }, ...o });
 const r2 = v => Math.round(v * 100) / 100, kHz = p => p.bw * p.nx / 2000;
 const pick = (a, u = '') => a.map(v => [v, v + u]);

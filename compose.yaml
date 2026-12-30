@@ -12,7 +12,7 @@ services:
     depends_on: [app]
     ports: ["80:80", "443:443"]
     environment:
-      SITE: ${SITE:?请在 .env 里填写网址}
+      SITE: ${SITE:?set SITE in .env}
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
     logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
 volumes:

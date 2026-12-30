@@ -1,18 +1,18 @@
-/* CT 操作台：定位像、扫描范围、参数、对比剂、扫描和重建、图像判断、评分、教学步骤。流程外框在 core.js。 */
+/* CT console: scouts, scan range, parameters, contrast, scan and reconstruction, image review, scoring, teaching steps. The workflow frame is in core.js. */
 (function () {
 'use strict';
 const { $, $$ } = Core, Sm = CTSim, N = Sm.N, D0 = CTDATA, { VENDORS, REGIONS, CASES, WIN } = D0;
-I18N.bind(D0); I18N.set(I18N.lang);   // app.js 已经定好语言，这里登记后马上换成同一种
+I18N.bind(D0); I18N.set(I18N.lang);   // app.js has already set the language, so switch right after registering
 let H0 = null, H = null, C = null, busy = null, uid = 1; const vols = {}, cache = new Map(); let sco = {};
 const S = () => C.S, V = () => C.V, reg = () => C.reg(), kase = () => C.kase(), cur = () => S().queue.find(q => q.id === S().sel), sd = q => reg().seq[q.key], sname = k => reg().seq[k].name;
 const memo = (k, f) => { let a = cache.get(k); if (!a) { a = f(); cache.set(k, a); if (cache.size > 260) cache.delete(cache.keys().next().value); } return a; };
 const f1 = v => v.toFixed(1), rng = p => [Math.min(p.z0, p.z1), Math.max(p.z0, p.z1)];
 
-/* ---------- 病例状态 ---------- */
-function pose() {                                   // 摆位改变后重建定位像用的体模和目标范围
+/* ---------- Case state ---------- */
+function pose() {                                   // Rebuild the scout phantom and the target range after the setup changes
   const t = S().set.tilt, k = t || 'x'; H = !reg().head ? H0 : (vols.tilt ||= {})[k] || (vols.tilt[k] = Sm.tilted(H0, { tuck: 34, neutral: 8, up: -8 }[k] ?? 8)); sco = {};
 }
-function goal() {                                   // 目标范围和视野框，单位 mm
+function goal() {                                   // Target range and field-of-view box, in mm
   return memo('goal' + (S().set.tilt || '') + S().region, () => {
     const R = reg(); let z, lens = null;
     if (R.head) { const m = H.map; let top = 0; for (let i = H.lab.length - 1; i >= 0; i--) if (H.lab[i] === 14) { top = Math.floor(i / (H.nx * H.ny)) * H.vox; break; } z = [Math.min(m([89, 154, 10])[2], m([89, 46, 85])[2]), top]; lens = m([89, 44, 68])[2]; } else z = R.tgt.z;
@@ -20,7 +20,7 @@ function goal() {                                   // 目标范围和视野框�
   });
 }
 const clone = p => ({ ...p });
-function recP(k) {                                  // 这位患者适合的参数
+function recP(k) {                                  // Parameters suited to this patient
   const c = kase(), s = reg().seq[k], g = goal(), w = { ...((c.want || {})[s.from || k] || {}), ...((c.want || {})[k] || {}) }; if (Object.keys(w).length) Object.assign(w, C.vk === 'ge' ? c.wantGE : {});
   const p = V().snap({ ...s.p, z0: g.z[1] + 8, z1: g.z[0] - (reg().head ? 1 : 8) }); return Object.keys(w).length ? V().snap({ ...p, ...w }) : p;
 }
@@ -28,7 +28,7 @@ function init(s, c, R) {
   cache.clear(); uid = 1; Object.assign(s, { queue: [], sel: null, scout: !!c.free, vp: 'ap', side: 'par', tab: null, show: null, inj: { ...(R.inj || {}), ...(c.presetInj || {}) }, shot: null, shots: 0, dlp: 0, time: 0, wl: null, mpr: 'cor', mpos: { cor: 0, sag: 0 } });
   s.need = c.need; s.fresh = true;
 }
-function build() {                                  // 第一次进入操作台时按厂商建立序列
+function build() {                                  // Build the series for the vendor on first entry to the console
   const s = S(), c = kase(), g = goal(), [a, b] = g.z, L = b - a; s.fresh = false;
   s.queue = c.need.map(k => mk(k, (c.preset || {})[k])); s.queue.forEach(q => { const f = sd(q).from; if (!c.free) { q.p.z0 = b - L * .22; q.p.z1 = a + L * .3; if (reg().box !== 'body' || !f) { q.p.cx = q.p.cy = 0; } } }); s.sel = s.queue[0].id;
 }
@@ -39,15 +39,15 @@ function env(q, p = q.p) {
   return { off: { mid: 0, low: -60, high: 50 }[s.set.tab] || 0, breath: !!R.resp, hold: (c.hold || 20) * (trained ? 1 : .5), motion: c.motion ? c.motion * Math.min(1, time / 6) * (s.prep.includes('fix') || !R.head ? 1 : 1.6) : R.head && !s.prep.includes('fix') ? 1.6 : 0,
     metal: metals(), lesions: c.lesions.map(l => H.map ? { ...l, c: H.map(l.c) } : l) };
 }
-/* 手臂没有放好和金属物品都会造成条状伪影 */
+/* Arms left in the beam and metal objects both cause streaks */
 function metals() { const c = kase(), s = S(), m = c.metal && !s.prep.includes('metal') ? c.metal : null; return m ? [H.map ? H.map(m) : m, ...(reg().head ? [] : [-12, -6, 6, 12].map(d => [m[0] + d * 1.5, m[1], m[2] + d]))] : []; }
 const cz = q => [H.size[0] / 2, H.size[1] / 2];
 const make = (q, x) => ({ H, R: reg(), c0: cz(q), ...x });
 const live = q => make(q, { p: q.p, env: env(q), seed: 1, ...timingOf(q) });
-/* 对比剂。同一次注射里各期按先后完成；已经做过的期相或更早的期相要重新注射 */
+/* Contrast. Phases of one injection run in order; repeating a phase or going back to an earlier one needs a new injection */
 const flow = i => { const cap = S().set.iv === 'hand' ? 2.5 : 7; return { ...i, rate: Math.min(i.rate, cap), leak: i.rate > cap }; };
 const curvesOf = i => memo('cv' + JSON.stringify(i) + (kase().slow || 1), () => Sm.curves(i, kase().slow || 1));
-function plan(q) {                                  // 这次扫描用哪一次注射，从注射算起第几秒开始
+function plan(q) {                                  // Which injection this scan uses, and how many seconds after its start
   const s = S(), d = sd(q), sh = s.shot; if (!d.c) return sh ? { inj: sh, t: 240, old: true } : null;
   const p = q.p, spec = o => ({ mode: p.tm, roi: +p.roi, thr: p.thr, post: p.post, fix: p.fix });
   if (sh && !sh.done.includes(q.key)) { const cv = curvesOf(sh.i), a = Sm.startTime(spec(), cv, {}); if (a.t >= sh.end + 3) return { inj: sh, ...a }; }
@@ -55,7 +55,7 @@ function plan(q) {                                  // 这次扫描用哪一次�
 }
 const timingOf = q => { const t = plan(q); return t ? { C: curvesOf(t.inj.i), t0: t.t, hit: t.hit } : { C: null, t0: 0 }; };
 
-/* ---------- 判断图像 ---------- */
+/* ---------- Image review ---------- */
 function truth(sc) {
   if (sc.t) return sc.t; const p = sc.p, R = reg(), s = R.seq[sc.key], g = goal(), [lo, hi] = rng(p), f = [], ref = recP(sc.key), mid = [...g.z]; let nz = 0, nr = 0;
   const cover = Math.max(0, Math.min(hi, g.z[1]) - Math.max(lo, g.z[0])) / (g.z[1] - g.z[0]), over = Math.max(0, g.z[0] - lo) + Math.max(0, hi - g.z[1]);
@@ -69,7 +69,7 @@ function truth(sc) {
 }
 const refDose = k => Sm.calc(H, recP(k), reg(), { off: 0 });
 
-/* ---------- 界面 ---------- */
+/* ---------- UI ---------- */
 const PANES = () => [['ap', tr('正位定位像')], ['lat', tr('侧位定位像')], ['res', tr('横断面')], ['mpr', tr('重组')]];
 function view(el) {
   const s = S(); if (!H || s.fresh) { pose(); build(); } if (!Object.keys(V().tabs).includes(s.tab)) s.tab = Object.keys(V().tabs)[0]; el.className = 'stage';
@@ -89,7 +89,7 @@ function view(el) {
 function pick(k) { S().vp = k; const v = $('#views'); if (!v) return; v.dataset.vp = k; $$('.vpick [data-vp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vp === k)); if (k === 'ap' || k === 'lat') scouts(); }
 const note = t => { const e = $('#rx'); if (e) e.textContent = t; };
 const parent = q => { const f = sd(q).from; return f ? S().queue.find(x => x.key === f) : null; };
-/* 只改重建条件时用已有原始数据，不再照射 */
+/* Changing only the reconstruction reuses the raw data without another exposure */
 const SCAN = ['kv', 'q', 'mamax', 'rot', 'pitch', 'coll', 'dir'];
 function rawOf(q) {
   const src = parent(q) || (sd(q).from ? null : q); if (!src || !src.scans.length) return null; const last = [...src.scans].reverse().find(x => !x.rec) || src.scans[src.scans.length - 1], [lo, hi] = rng(q.p);
@@ -143,7 +143,7 @@ function readout() {
 }
 const noiseMid = (p, q) => Sm.sigma(H, p, (p.z0 + p.z1) / 2, reg(), env(q, p));
 
-/* 定位像和范围线 */
+/* Scouts and range lines */
 function geo(v) { const [X, Y, Z] = H.size, W = v === 'ap' ? X : Y, F = Math.max(W, Z) * 1.03; return { F, ox: (F - W) / 2, oy: (F - Z) / 2, W, Z, x: m => (m + (F - W) / 2) / F, y: z => (Z - z + (F - Z) / 2) / F, ix: u => u * F - (F - W) / 2, iz: u => Z - (u * F - (F - Z) / 2) }; }
 function scouts() {
   if (!S() || !S().scout) return; ['ap', 'lat'].forEach(v => { const c = $(`.vp[data-v=${v}] canvas`); if (!c) return; const s = sco[v] || (sco[v] = Sm.scout(H, v)), G = geo(v), t = document.createElement('canvas'); t.width = s.w; t.height = s.h; const x = t.getContext('2d'), d = x.createImageData(s.w, s.h); for (let i = 0; i < s.a.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = s.a[i] * 255; d.data[i * 4 + 3] = 255; } x.putImageData(d, 0, 0); c.width = c.height = 640; const y = c.getContext('2d'); y.fillStyle = '#000'; y.fillRect(0, 0, 640, 640); y.imageSmoothingQuality = 'high'; const k = 640 / G.F; y.drawImage(t, G.ox * k, G.oy * k, G.W * k, G.Z * k); }); lines();
@@ -162,13 +162,13 @@ function lines() {
 }
 function bindScout(v) {
   const cv = $(`.vp[data-v=${v}] .topc`); let d = null; const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width]; };
-  cv.onpointerdown = e => { if (!S().scout || busy) return; const [x, y, w] = at(e), G = geo(v), p = cur().p, dy = [Math.abs(G.y(p.z0) - y), Math.abs(G.y(p.z1) - y)].map(k => k * w); d = { x, y, k: Math.min(...dy) < 18 ? (dy[0] < dy[1] ? 'z0' : 'z1') : 'all' }; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 不支持时照常拖动 */ } };
+  cv.onpointerdown = e => { if (!S().scout || busy) return; const [x, y, w] = at(e), G = geo(v), p = cur().p, dy = [Math.abs(G.y(p.z0) - y), Math.abs(G.y(p.z1) - y)].map(k => k * w); d = { x, y, k: Math.min(...dy) < 18 ? (dy[0] < dy[1] ? 'z0' : 'z1') : 'all' }; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* Dragging still works where this is unsupported */ } };
   cv.onpointermove = e => { if (!d) return; const [x, y] = at(e), G = geo(v), p = cur().p, dz = -(y - d.y) * G.F, cl = z => Math.max(0, Math.min(H.size[2], z)); if (d.k === 'all') { const m = Math.max(-p.z1, Math.min(H.size[2] - p.z0, dz)); p.z0 += m; p.z1 += m; const k = v === 'ap' ? 'cx' : 'cy'; p[k] = Math.max(-150, Math.min(150, p[k] + (x - d.x) * G.F)); } else { p[d.k] = cl(p[d.k] + dz); if (p.z0 < p.z1 + 5) { if (d.k === 'z0') p.z0 = p.z1 + 5; else p.z1 = p.z0 - 5; } } d.x = x; d.y = y; lines(); for (const k of ['z0', 'z1', 'cx', 'cy']) { const i = $('#p-' + k); if (i) i.value = Math.round(p[k]); } readout(); C.soon(); };
   cv.onpointerup = cv.onpointercancel = () => { if (d) { const p = cur().p; p.cx = Math.round(p.cx); p.cy = Math.round(p.cy); } d = null; };
 }
 addEventListener('resize', () => { if (C.S && C.S.step === 'scan') lines(); });
 
-/* 图像 */
+/* Images */
 function paint(cv, a, h, wl, fu = 1, fv = 1) {
   const t = document.createElement('canvas'); t.width = N; t.height = h; const x = t.getContext('2d'), d = x.createImageData(N, h), k = 255 / wl[0], b = wl[1] - wl[0] / 2; for (let i = 0; i < a.length; i++) { const v = (a[i] - b) * k; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
   x.putImageData(d, 0, 0); cv.width = cv.height = 640; const y = cv.getContext('2d'), m = Math.max(fu, fv), w = 640 * fu / m, hh = 640 * fv / m; y.fillStyle = '#000'; y.fillRect(0, 0, 640, 640); y.imageSmoothingQuality = 'high'; y.drawImage(t, (640 - w) / 2, (640 - hh) / 2, w, hh);
@@ -186,7 +186,7 @@ function result() {
   $('#ol').textContent = tr('右'); $('#or').textContent = tr('左'); $('#sl').oninput = e => { s.show.i = +e.target.value; a(); }; $('#wl').onchange = e => { s.wl = e.target.value; a(); m(); }; $('#mk').onchange = e => { s.mpr = e.target.value; result(); }; $('#mp').onchange = e => { s.mpos[s.mpr] = +e.target.value; m(); }; a(); setTimeout(() => { if (shown() && shown().sc === sc && $('#mimg')) m(); }, 20);
 }
 
-/* ---------- 扫描 ---------- */
+/* ---------- Scan ---------- */
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function run() {
   if (busy) { busy.stop = true; return; } const s = S(), q = cur(), raw = rawOf(q), rec = !!raw, p = clone(effective(q)); if (sd(q).from && !raw) return;
@@ -204,7 +204,7 @@ async function run() {
   else if (!rec && !job.idle) { s.dlp += c.dlp * .5; }
   if (s.step === 'scan' && $('#rmid')) { $('#views').classList.remove('live'); side(); result(); }
 }
-/* 注射后监测处的 CT 值曲线 */
+/* CT number curve at the monitored vessel after injection */
 async function monitor(q, pl, job) {
   job.idle = true; const cv = $('#img'), g = curvesOf(pl.inj.i)[+q.p.roi], trig = q.p.tm === 'trig', end = pl.t, W = 640, x = () => cv.getContext('2d'); $('#rmid').innerHTML = '';
   for (let f = 1; f <= 40 && !job.stop; f++) {
@@ -215,7 +215,7 @@ async function monitor(q, pl, job) {
   job.idle = false;
 }
 
-/* ---------- 评分 ---------- */
+/* ---------- Scoring ---------- */
 const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - b) / (a - b)));
 function grade(it, err) {
   const s = S(), c = kase(), R = reg(), gn = [], im = [], dn = []; let ge = 0, img = 0, lim = 0;
@@ -234,8 +234,8 @@ function grade(it, err) {
   it('dose', 15, d, dn);
 }
 
-/* ---------- 教学步骤 ---------- */
-function diff(q, want) {                            // 与合适的参数不同的控件
+/* ---------- Teaching steps ---------- */
+function diff(q, want) {                            // Controls that differ from suitable parameters
   const out = []; for (const t of tabsOf(q)) for (const x of fields({ ...q, p: { ...q.p, tm: want.tm } }, t)) { if (['cx', 'cy', 'dir'].includes(x.k) || (x.k === 'fov' && reg().box !== 'body')) continue; const a = x.inj ? S().inj : q.p, b = x.inj ? reg().inj : want, u = x.get(a), v = x.get(b); if (String(u) === String(v) || (!x.opts && Math.abs(u - v) < Math.max(x.step, Math.abs(v) * .04))) continue; const o = x.opts && x.opts.find(y => String(y[0]) === String(v)); out.push({ t, x, v: o ? tr(o[1]) : v + (x.unit ? ' ' + x.unit : '') }); } return out;
 }
 function steps(P) {
@@ -254,7 +254,7 @@ function steps(P) {
 }
 const refRatio = (q, w) => sd(q).from ? 1 : Sm.calc(H, q.p, reg(), { off: 0 }).ctdi / Sm.calc(H, { ...w, z0: q.p.z0, z1: q.p.z1 }, reg(), { off: 0 }).ctdi;
 
-/* ---------- 接入 ---------- */
+/* ---------- Register ---------- */
 C = Core.make({
   id: 'ct', name: 'CT', about: '练习扫描范围、剂量、对比剂时机和重建。', VENDORS, REGIONS, CASES, ASK: D0.ASK, NONE: D0.NONE, PREP: D0.PREP, FLAWS: D0.FLAWS, FIX: D0.FIX,
   scanWord: '扫描', toScan: '进入操作台', prepTitle: '扫描前完成的事项', holdWord: '需要停下', askWhy: '申请单和问卷常有遗漏。怀孕、过敏和肾功能这几项，必须当面再问一遍。', qcAsk: '先翻看横断面和重组图像，再选出问题，可以多选。',

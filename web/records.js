@@ -1,4 +1,4 @@
-/* 登录、学习记录、学员和账号页面，以及确认对话框。 */
+/* Sign-in, learning records, trainee and account pages, and the confirm dialog. */
 (function () {
 'use strict';
 const M = () => window.MRI, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app');
@@ -23,7 +23,7 @@ const day = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleStrin
 const total = a => a.items.reduce((s, x) => s + x.got, 0);
 const caseName = a => { const c = MOD(a).CASES.find(x => x.id === a.case_id); return c ? c.title : a.case_id; };
 
-/* 对话框 */
+/* Dialog */
 function dialog(html, bind) {
   const d = document.createElement('dialog'), back = document.activeElement; d.innerHTML = html; document.body.append(d); d.addEventListener('close', () => { d.remove(); if (back && back.isConnected) back.focus(); }); bind(d); d.showModal(); return d;
 }
@@ -31,7 +31,7 @@ function confirm(title, text, yes, go, no) {
   dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row end"><button class="go" data-no autofocus>${esc(no || tr('取消'))}</button><button data-yes>${esc(yes)}</button></div>`, d => { $('[data-no]', d).onclick = () => d.close(); $('[data-yes]', d).onclick = () => { d.close(); go(); }; });
 }
 
-/* 统计：每一步的平均得分率和常错项 */
+/* Statistics: average share of points per step and frequent mistakes */
 function stats(list) {
   const st = {}, er = {}; list.forEach(a => { a.items.forEach(x => { (st[x.k] = st[x.k] || [0, 0]); st[x.k][0] += x.got / x.max; st[x.k][1]++; }); a.errors.forEach(e => { er[e] = (er[e] || 0) + 1; }); });
   const steps = Object.keys(STEP).filter(k => st[k]).map(k => ({ k, pct: Math.round(st[k][0] / st[k][1] * 100), n: st[k][1] }));
@@ -55,7 +55,7 @@ async function records(person) {
   if ($('#wipe')) $('#wipe').onclick = () => confirm(tr('清除记录？'), tr('这台设备上的记录会全部删除，不能恢复。'), tr('清除'), () => { Store.clearLocal(); records(); });
 }
 
-/* ---------- 登录和账号 ---------- */
+/* ---------- Sign-in and accounts ---------- */
 const field = (id, label, type, o = '') => `<label class="fld" for="${id}">${label}<input id="${id}" type="${type}" ${o}></label>`;
 function form(sel, run) {
   const f = $(sel), m = $('.msg', f), b = $('button.go', f); f.onsubmit = async e => { e.preventDefault(); if (b.disabled) return; m.textContent = ''; b.disabled = true; try { await run(m); } catch (x) { m.textContent = x.text || say(x); } finally { b.disabled = false; } };
@@ -81,11 +81,11 @@ function setup() {
 function account() {
   const u = Store.user; if (!u) { login(); return; }
   page('login', `<h1>${esc(u.name)}</h1><p class="lead">${tr`用户名 ${esc(u.username)}`}</p><p>${Store.scope()}</p><div class="row"><button id="out">${tr('退出登录')}</button></div><h2>${tr('修改密码')}</h2><form id="pf" class="form">${field('p0', tr('当前密码'), 'password', 'autocomplete="current-password" required')}${newpw()}<p class="msg" role="alert"></p><button class="go">${tr('保存新密码')}</button></form>`, account);
-  $('#out').onclick = async () => { try { await Store.logout(); } catch (e) { /* 会话已经失效 */ } await Store.refresh().catch(() => {}); M().home(); };
+  $('#out').onclick = async () => { try { await Store.logout(); } catch (e) { /* The session has already expired */ } await Store.refresh().catch(() => {}); M().home(); };
   form('#pf', async m => { twice(); await Store.api('password', 'POST', { old: $('#p0').value, password: $('#p1').value }); $('#pf').reset(); m.textContent = tr('密码已更新，其他设备上的登录已退出。'); });
 }
 
-/* ---------- 学员 ---------- */
+/* ---------- Trainees ---------- */
 const ROLE = { trainee: '技师学员', teacher: '带教老师', admin: '管理员' };
 async function team() {
   const u = Store.user, boss = u && u.role !== 'trainee'; if (!u || (!boss && Store.visibility !== 'department')) { login(); return; }
@@ -121,14 +121,14 @@ function manage(x, all) {
     $('[data-k=del]', d).onclick = () => { d.close(); confirm(tr`删除 ${x.name} 的账号？`, tr('账号和全部学习记录会永久删除，不能恢复。'), tr('永久删除'), () => run(() => Store.api('users/' + x.id, 'DELETE'))); };
   });
 }
-/* 以 = + - @ 开头的内容前加单引号，避免表格软件把它当公式执行 */
+/* Prefix text starting with = + - @ with a quote, so that spreadsheet apps do not run it as a formula */
 function csv(rows) {
   const q = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }, keys = Object.keys(STEP);
   const head = ['姓名', '用户名', '时间', '厂商', '部位', '病例', '得分'].map(h => tr(h)).concat(keys.map(k => tr(STEP[k])), tr('用时（秒）'), tr('常错项'));
   const body = rows.flatMap(({ p }) => p.attempts.filter(a => a.mode === 'exam').map(a => [p.name, p.username, day(a.at), M().VENDORS[a.vendor]?.name, MOD(a).REGIONS[a.region]?.name, caseName(a), a.done ? total(a) : tr('未完成'), ...keys.map(k => { const x = a.items.find(y => y.k === k); return x ? `${x.got}/${x.max}` : ''; }), a.done ? a.used_s : '', a.errors.map(errText).join('; ')]));
   const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...body].map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })), l = document.createElement('a'); l.href = url; l.download = 'mri-exams.csv'; l.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-/* 带 # 的链接：设置密码、首次建立管理员 */
+/* Links with #: set a password, create the first administrator */
 function route() {
   const m = location.hash.match(/^#\/activate\/([\w-]{20,})$/); if (m) { activate(m[1]); return true; }
   if (location.hash === '#/setup' && Store.remote && Store.setup) { setup(); return true; } return false;

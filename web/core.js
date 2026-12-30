@@ -1,5 +1,5 @@
-/* CT 和 X 线摄影共用的流程：病例、筛查、摆位、考核、评分和教学提示。
-   各检查自己的操作台、参数和评分写在 ct.js、xr.js，通过 Core.make(D) 接入。MRI 的流程在 app.js。 */
+/* Workflow shared by CT and X-ray: cases, screening, setup, exams, scoring and teaching hints.
+   Each modality keeps its console, parameters and scoring in ct.js or xr.js and connects through Core.make(D). The MRI workflow is in app.js. */
 (function () {
 'use strict';
 const X = () => window.MRI, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], esc = t => X().esc(t), mmss = s => X().mmss(s);
@@ -9,10 +9,10 @@ const ICON = {
 };
 const svg = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const MODES = { teach: ['教学', '每一步都有提示，说明做什么和为什么。做对了才进入下一步。'], practice: ['练习', '自己操作，可以看提示，可以重做。结束后给出评分和改法。'], exam: ['考核', '没有提示，限时完成，随机抽一个病例。成绩计入学习记录。'] };
-const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 无法保存时只在本次有效 */ } };
+const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* Without storage, keep it for this visit only */ } };
 const HASH = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), mix = (a, seed) => a.map((x, i) => [x, HASH(seed + i)]).sort((p, q) => p[1] - q[1]).map(x => x[0]);
 
-/* ---------- 三种检查的登记和切换 ---------- */
+/* ---------- Register and switch modalities ---------- */
 const MODS = {}, ORDER = ['mri', 'ct', 'xr'];
 let now = get('sim-mod', 'mri');
 const Platform = window.Platform = {
@@ -22,7 +22,7 @@ const Platform = window.Platform = {
   leave(go) { const m = Object.values(MODS).find(x => x.inExam && x.inExam()); m ? m.leave(go) : go(); }
 };
 
-/* ---------- 一种检查的完整流程 ---------- */
+/* ---------- Complete workflow of one modality ---------- */
 function make(D) {
   const { VENDORS, REGIONS, CASES } = D, VK = Object.keys(VENDORS), app = $('#app');
   let vk = get('mri-vendor', 'ge'), mode = get('mri-mode', 'practice'), S = null, loading = null, timer = null, gt = null;
@@ -36,13 +36,13 @@ function make(D) {
   function best(id, v) { const k = `${D.id}:${vk}:${id}`; try { const o = JSON.parse(localStorage.getItem('mri-best') || '{}'); if (v !== undefined && !(o[k] >= v)) { o[k] = v; localStorage.setItem('mri-best', JSON.stringify(o)); } return o[k]; } catch (e) { return undefined; } }
   const fname = k => { const f = D.FLAWS.find(x => x[0] === k); return f ? f[1] : k; }, fix = k => ({ ...D.FIX, ...(S && reg().fix) })[k];
 
-  /* 首页 */
-  const home = () => Site.home(D.id);                          // 首页在 site.js，离开操作台后回到这种检查的一节
+  /* Home page */
+  const home = () => Site.home(D.id);                          // The home page is in site.js; leaving the console returns to this modality's section
   function reset() { stopClock(); if (S) D.stop(); loading = null; S = null; vk = VENDORS[get('mri-vendor', vk)] ? get('mri-vendor', vk) : vk; mode = MODES[get('mri-mode', mode)] ? get('mri-mode', mode) : mode; }
   const openRegion = id => { reset(); mode === 'exam' ? examIntro(id) : enter(id); };
   const scope = () => Store.user ? Store.scope() : Store.remote ? tr('你还没有登录。现在考核，成绩只保存在这台设备上，带教老师看不到。') : tr('成绩只保存在这台设备的浏览器里。');
 
-  /* 载入体模，进入病例 */
+  /* Load the phantom and open a case */
   async function enter(region, then) {
     const R = REGIONS[region], tok = loading = {}; let got = 0;
     app.innerHTML = `<div class="load"><p id="load" role="status">${tr`正在载入${R.name}体模`}</p><button id="back">${tr('返回部位列表')}</button></div>`; $('#back').onclick = () => home();
@@ -57,7 +57,7 @@ function make(D) {
     if (free) { setup().forEach(x => { S.set[x.k] = x.ok; }); S.prep = preps().map(x => x.k); } D.init(S, c, reg());
   }
 
-  /* 考核 */
+  /* Exam */
   function examIntro(region) {
     const R = REGIONS[region], V = VENDORS[vk];
     app.innerHTML = `${X().topBar('')}<main class="home narrow"><h1>${tr`${R.name}考核`}</h1><p class="lead">${V.name} ${V.model}</p><ul class="rules"><li>${tr`从 ${real(region).length} 个病例中随机抽一个，其中有${tr(D.holdWord)}的患者。`}</li><li>${tr`限时 ${minutes(region)} 分钟，按实际时间计算。时间到自动交卷。`}</li><li>${tr('没有目标线、参数说明和操作建议。提交图像判断后不显示对错。')}</li><li>${tr('中途退出会记为未完成。厂商和部位开始后不能更换。')}</li><li>${scope()}</li></ul><p class="msg bad" id="emsg" role="status"></p><div class="row"><button class="go" id="begin">${tr('开始考核')}</button>${Store.remote && !Store.user ? `<button data-nav="login">${tr('先登录')}</button>` : ''}<button id="cancel">${tr('返回')}</button></div></main>`;
@@ -73,7 +73,7 @@ function make(D) {
   addEventListener('beforeunload', e => { if (inExam()) e.preventDefault(); });
   function leave(go) { if (!inExam()) { go(); return; } Pages.confirm(tr('退出考核？'), tr('这次考核会记为未完成，不能继续。'), tr('退出考核'), () => { Store.abandon(S.attempt); S.done = true; go(); }, tr('继续考核')); }
 
-  /* 外框 */
+  /* Frame */
   const STEPS = () => [['intake', '筛查'], ['prep', '摆位'], ['scan', D.scanWord], ['report', '评分']], setDone = () => setup().every(x => S.set[x.k]);
   const open = k => { const c = kase(); if (c.free) return k === 'scan'; if (S.done) return k === 'report' || (k === 'scan' && c.ok); return k === 'intake' || (S.decision === 'go' && (k === 'prep' || (k === 'scan' && setDone()))); };
   function draw() {
@@ -99,7 +99,7 @@ function make(D) {
     $$('[data-case]').forEach(b => b.onclick = () => { newCase(b.dataset.case); scrollTo(0, 0); draw(); });
   }
 
-  /* 筛查 */
+  /* Screening */
   const allAsked = () => asks().every(a => S.asked.includes(a.k));
   function intake(el) {
     const c = kase(), Q = asks(); el.className = 'page';
@@ -115,7 +115,7 @@ function make(D) {
     };
   }
 
-  /* 摆位和准备 */
+  /* Setup and preparation */
   const prepOK = () => setup().every(x => S.set[x.k] === x.ok) && preps().every(x => S.prep.includes(x.k));
   function prep(el) {
     el.className = 'page'; el.innerHTML = `<h1>${tr('摆位准备')}</h1><p class="lead">${tr`${kase().who}。${kase().order}`}</p>${setup().map(x => `<h2>${x.t}</h2><div class="seg optcol">${mix(x.opts, S.id + x.k).map(([v, t]) => `<button data-set="${x.k}" data-v="${v}" aria-pressed="${S.set[x.k] === v}">${t}</button>`).join('')}</div>`).join('')}
@@ -125,7 +125,7 @@ function make(D) {
     $('#toscan').onclick = () => { const m = setup().find(x => !S.set[x.k]); if (m) { $('#pmsg').textContent = tr`还没有选择：${m.t}。`; return; } if (S.mode === 'teach' && !prepOK()) { $('#pmsg').textContent = tr('还有准备没有做完，请看右侧的提示。'); return; } S.step = 'scan'; scrollTo(0, 0); draw(); };
   }
 
-  /* 图像判断：scan.qc 为提交的判断，truth(scan) 返回 {f:[问题代码], ...} */
+  /* Image review: scan.qc is the submitted answer; truth(scan) returns {f:[problem codes], ...} */
   function qcView(el, sc, redraw) {
     if (!sc) { el.innerHTML = `<p class="mut">${tr('还没有图像。完成后，在这里判断图像质量。')}</p>`; return; }
     if (sc.qc && inExam()) { el.innerHTML = `<p>${tr`已提交判断：${sc.qc.map(fname).join(tr('、'))}`}</p><p class="mut">${tr('交卷后显示对错。认为需要改进时，可以改条件后重做。')}</p>`; return; }
@@ -135,7 +135,7 @@ function make(D) {
     $('#judge').onclick = () => { sc.qc = [...sel]; redraw(); guide(); };
   }
 
-  /* 评分 */
+  /* Scoring */
   const ITEM = { decide: '暂停检查的决定', screen: '安全筛查', setup: '摆位准备', geo: '定位', image: '图像质量', judge: '图像判断', dose: '辐射剂量', time: '时间与顺序' };
   function grade() {
     const c = kase(), Q = asks(), out = [], errors = [], it = (k, max, got, notes) => out.push({ k, n: tr((D.ITEM || {})[k] || ITEM[k]), max, got: Math.max(0, Math.min(max, Math.round(got))), notes }), err = e => { if (!errors.includes(e)) errors.push(e); };
@@ -165,7 +165,7 @@ function make(D) {
     e.textContent = !S.saved ? tr('正在保存成绩…') : S.saved === 'fail' ? tr('成绩没有保存到服务器，已暂存在这台设备上，下次打开时会自动重传。') : S.saved === 'remote' ? tr`${n}成绩已保存到你的学习记录，用时 ${mmss(S.used)}。` : tr`${n}成绩已保存在这台设备上，用时 ${mmss(S.used)}。`;
   }
 
-  /* 教学提示。前几步各检查相同，扫描部分由 D.steps(P) 给出。P(序号, 标题, 做法, 原因, 要标出的元素) */
+  /* Teaching hints. The first steps are the same for all modalities; D.steps(P) supplies the scan steps. P(number, title, action, reason, elements to highlight) */
   function step() {
     const c = kase(), lf = asks().filter(a => !S.asked.includes(a.k)), total = 4 + D.stepCount(c), P = (n, title, how, why, sel, name) => ({ n, total, title, how: [].concat(how).filter(Boolean), why, sel, name });
     if (S.step === 'intake' || !S.decision) {

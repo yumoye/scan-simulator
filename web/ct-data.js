@@ -1,7 +1,7 @@
-/* CT 的厂商参数名称、部位、扫描条件和病例。内部统一用 p：
-   kv 管电压，q 标准体型的有效 mAs，mamax 最大管电流，rot 旋转时间，pitch 螺距，coll 准直宽度 mm，dir 扫描方向，
-   thk 层厚，inc 层间隔，kern 重建算法（sm 脑软组织 st 标准 lu 肺 bo 骨），ir 迭代强度 0–5，fov、cx、cy 重建视野，
-   tm 启动方式，roi 监测血管（组织编号），thr 阈值，post 触发后延迟，fix 固定延迟。 */
+/* CT vendor parameter names, regions, scan settings and cases. The internal parameters p are:
+   kv tube voltage, q effective mAs for a standard body, mamax maximum tube current, rot rotation time, pitch, coll collimation in mm, dir scan direction,
+   thk slice thickness, inc increment, kern kernel (sm brain, st standard, lu lung, bo bone), ir iterative strength 0-5, fov, cx, cy reconstruction field,
+   tm start method, roi monitored vessel (tissue label), thr threshold, post delay after trigger, fix fixed delay. */
 (function (root) {
 'use strict';
 const r1 = v => Math.round(v * 10) / 10, near = (a, v) => a.reduce((x, y) => Math.abs(y - v) < Math.abs(x - v) ? y : x);
@@ -13,7 +13,7 @@ const T = {
   thk: '重建层厚。薄层细节好，噪声大；厚层相反。', inc: '相邻两层中心的距离。小于或等于层厚才不会漏掉组织。', kern: '重建算法。软组织用平滑的，肺和骨用锐利的。换算法不需要重新扫描。', ir: '迭代重建强度。高一些噪声低，太高时图像像蜡一样，细节会丢。', fov: '重建视野。包住要看的结构就够，太大时每个像素变大，细节变差。', cx: '视野中心向患者左侧移动。', cy: '视野中心向患者背侧移动。',
   tm: '跟踪触发会监测血管里的对比剂，到达阈值后开始扫描，适合循环快慢不同的患者。固定延迟从开始注射算起。', roi: '在哪条血管里监测对比剂。应选目标血管或它的上游。', thr: '监测处的 CT 值升高到多少时触发。', post: '触发后再等多少秒开始扫描，要留出移床和屏气的时间。', fix: '从开始注射到开始扫描的秒数。', vol: '对比剂用量。按体重计算，够用即可。', rate: '注射速度。快一些血管更亮，但要有合适的静脉通路。', conc: '每毫升所含的碘。', sal: '随后注射的盐水，把手臂静脉里的对比剂推进去，也减少上腔静脉的伪影。'
 };
-/* 换算：自动管电流目标的各家写法 */
+/* Conversion: how each vendor expresses the automatic exposure target */
 const S = () => root.CTSim, nz = (p, q) => S().SIG * Math.sqrt(Math.exp(S().MU(p.kv) * p.dref) / (q * S().OUT(p.kv) * p.tn));
 const niGet = p => r1(nz(p, p.q)), niSet = (p, v) => { p.q = Math.round(p.q * (nz(p, p.q) / v) ** 2 * 10) / 10; };
 const dri = p => Math.round(18 + Math.log(p.q / 90) / Math.log(1.12)), driSet = (p, v) => { p.q = Math.round(90 * Math.pow(1.12, v - 18) * 10) / 10; };
@@ -50,7 +50,7 @@ const V = {
 };
 for (const v of Object.values(V)) { v.tabs = v.tabs(v); v.snap = p => { p.rot = near(v.rots, p.rot); p.mamax = Math.min(p.mamax, v.ma); if (!v.colls.includes(p.coll)) p.coll = v.wide || near(v.colls, p.coll); if (v.pitches) p.pitch = near(v.pitches, p.pitch); return p; }; }
 
-/* ---------- 部位 ---------- */
+/* ---------- Regions ---------- */
 const B = { kv: 120, rot: .5, coll: 40, mamax: 700, ir: 2, cx: 0, cy: 0, dir: 'down', tm: 'trig', roi: 1, thr: 120, post: 5, fix: 30 };
 const arms = { k: 'arm', t: '手臂位置', opts: [['up', '双臂上举过头'], ['down', '双臂放在身体两侧']], ok: 'up', why: '手臂留在扫描范围内会挡住射线，图像出现条状伪影，剂量也升高。' };
 const table = { k: 'tab', t: '检查床高度', opts: [['mid', '身体中心在机架中心'], ['low', '比机架中心低 6 cm'], ['high', '比机架中心高 5 cm']], ok: 'mid', why: '偏离中心时，自动管电流会算错，噪声变大。' };
@@ -84,7 +84,7 @@ const PREP = [
   { k: 'id', t: '在操作台上再次核对姓名、部位和方案', why: '选错患者或方案会造成不必要的照射。' }, { k: 'metal', t: '取下检查部位的金属物品', why: '金属会产生放射状伪影，遮住旁边的组织。' }, { k: 'fix', t: '用头架和固定带固定头部', why: '头部移动会让图像模糊，甚至要重新照射。' },
   { k: 'breath', t: '练习吸气后屏气', why: '扫描时呼吸，会让肺底和肝脏错位。练习过的患者屏气更久。' }, { k: 'knee', t: '膝下垫软垫，让腰部贴近床面', why: '腰部放松，患者更容易保持不动。' }, { k: 'iv', t: '先推盐水试通路，并交代发热感和外渗时怎样呼叫', why: '高速注射前确认针在血管里。患者知道会发热，就不容易动。' }, { k: 'out', t: '请无关人员离开扫描间，关好防护门', why: '扫描时其他人不应受到照射。必须陪同的人要穿防护用品。' }];
 
-/* ---------- 病例。want 为默认条件不适合这位患者时应改的参数，preset 为上一班留下的参数 ---------- */
+/* ---------- Cases. want: parameters to change when the defaults do not suit the patient; preset: settings left by the previous shift ---------- */
 const CASES = [
   { id: 't1', region: 'ct-head', title: '头部外伤 2 小时', who: '男，38 岁，急诊', order: '头颅 CT 平扫，排除颅内出血和骨折。', form: '分诊记录：神志清楚，左侧头皮肿胀。', a: { metal: '左耳戴着耳钉。没有植入物。', coop: '可以躺着不动。' }, ok: true, need: ['brain', 'bone'], metal: [160, 128, 45], lesions: [{ c: [141, 105, 95], r: [9, 30, 24], hu: 68, on: [14, 0] }], tip: '骨窗用同一次扫描的数据重建，不需要再照射一次。' },
   { id: 't2', region: 'ct-head', title: '突然说话不清 1.5 小时', who: '女，74 岁，急诊', order: '疑似急性脑卒中，请马上做头颅 CT 平扫，排除出血。', form: '家属代述：有高血压。', a: { coop: '患者烦躁，头不停地转。', metal: '没有。活动假牙已经取下。' }, ok: true, need: ['brain'], motion: 3.1, want: { brain: { pitch: 1, rot: .5, mamax: 800 } }, wantGE: { pitch: .984 }, lesions: [{ c: [44, 100, 92], r: [20, 26, 16], hu: 24, on: [14], a: .75 }], tip: '患者停不下来，就让扫描更快。注意管电流上限够不够。' },

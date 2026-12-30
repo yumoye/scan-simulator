@@ -1,5 +1,5 @@
-/* 西门子、飞利浦、联影的参数层。体模、成像计算、病例和评分与 GE 共用，这里只定义名称、单位、选项和操作顺序。
-   terms：把共用文字中的 GE 名称换成该厂商的名称，较长的词放在前面。 */
+/* Parameter layers for Siemens, Philips and United Imaging. Phantoms, imaging model, cases and scoring are shared with GE; only names, units, options and order are defined here.
+   terms: replaces GE names in shared text with the vendor's names, longer terms first. */
 (function (root) {
 'use strict';
 const V = root.DATA.VENDORS;
@@ -8,7 +8,7 @@ const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, li
 const ax = v => [0, 1, 2].reduce((a, b) => Math.abs(v[b]) > Math.abs(v[a]) ? b : a);
 const dir = names => ({ opts: (p, g) => [['u', names[ax(g.u)]], ['v', names[ax(g.v)]]] });
 const S2D = ['TSE', 'FLAIR', 'DWI', 'GRE', 'SSFSE'], G3 = ['TOF', 'LAVA'], notDWI = ['TSE', 'FLAIR', 'GRE', 'SSFSE', 'LAVA', 'TOF'], ECHO = ['TSE', 'FLAIR'], FA = ['TSE', 'FLAIR', 'GRE', 'SSFSE', 'LAVA', 'TOF'], AVG = ['TSE', 'FLAIR', 'DWI', 'GRE'];
-/* 与厂商无关的说明 */
+/* Notes that do not depend on the vendor */
 const T = {
   nsl: '层数。越多覆盖越大；一个 TR 内放不下时，要分几次采集，时间成倍增加。', slabs: '层块数。多个较薄的层块能减轻血流饱和，时间也随之增加。', locs: '每个层块的层数。层块越厚，血液停留越久，远端血管越暗。',
   thk: '层厚。越薄细节越好，噪声越大。', dirp: '相位编码方向，一般选身体较窄、运动较少的方向。GE 设置的是频率方向，这里直接设相位方向。', tr: 'TR 短，T1 对比强。TR 长，信号更高，能放更多层，时间也更长。', te: 'TE 长，T2 对比强，整体信号下降。',
@@ -18,7 +18,7 @@ const T = {
 const slabs = (a, b) => [F('slabs', a, '', 1, 6, 1, T.slabs, { int: 1, only: ['TOF'] }), F('locs', b, '', 16, 100, 2, T.locs, { int: 1, only: ['TOF'], get: p => p.nsl, set: (p, v) => { p.nsl = v; p.ovl = Math.min(p.ovl, v - 2); } })];
 const thk = l => F('thk', l, 'mm', .6, 10, .1, T.thk, { set: (p, v) => { const s = p.thk * p.gap; p.thk = v; p.gap = s / v; } });
 
-/* ------------------------------------------------ 西门子 */
+/* ------------------------------------------------ Siemens */
 V.siemens = {
   name: '西门子', model: 'MAGNETOM Vida 3T', loc: 'Localizer', save: '', run: 'Go',
   read: { time: 'TA', snr: 'Rel. SNR', vox: 'Voxel size', sar: 'SAR', pass: 'Concatenations', rel: 1 },
@@ -58,7 +58,7 @@ V.siemens = {
   terms: [['Phase FOV', 'FoV Phase'], ['No Phase Wrap', 'Phase Oversampling'], ['Receiver Bandwidth', 'Bandwidth'], ['Echo Train Length', 'Turbo Factor'], ['次采集（Acqs）', '次采集（Concatenations）'], ['NEX', 'Averages'], ['Fat SAT', 'Fat Sat.'], ['（BH）', '（Breath-hold）'], ['（RTr）', '（Trigger）'], ['SSFSE', 'HASTE'], ['LAVA', 'VIBE']]
 };
 
-/* ------------------------------------------------ 飞利浦 */
+/* ------------------------------------------------ Philips */
 const PD = ['RL', 'AP', 'FH'], ro = (p, g) => PD[ax(p.pdir === 'v' ? g.u : g.v)], ph = (p, g) => PD[ax(p.pdir === 'v' ? g.v : g.u)];
 V.philips = {
   name: '飞利浦', model: 'Ingenia Elition X 3.0T', loc: 'Survey', save: '', run: 'Start scan',
@@ -96,7 +96,7 @@ V.philips = {
   terms: [['可提高 Receiver Bandwidth', '可减小 Water-fat shift'], ['降低 Receiver Bandwidth', '增大 Water-fat shift'], ['增大矩阵或减小 FOV', '减小 Voxel size'], ['Phase FOV', '相位方向 FOV'], ['No Phase Wrap', 'Fold-over suppression'], ['Echo Train Length', 'TSE factor'], ['次采集（Acqs）', '次采集（Packages）'], ['NEX', 'NSA'], ['Flip Angle', 'Flip angle'], ['Fat SAT', 'SPIR'], ['TI', 'IR delay', 1], ['（BH）', '（breath hold）'], ['（RTr）', '（trigger）'], ['SSFSE', 'SSh TSE'], ['LAVA', 'THRIVE']]
 };
 
-/* ------------------------------------------------ 联影 */
+/* ------------------------------------------------ United Imaging */
 V.uih = {
   name: '联影', model: 'uMR 880 3.0T', loc: 'gre_scout 三平面定位', save: '', run: '开始扫描',
   read: { time: '扫描时间', snr: '相对信噪比', vox: '体素 mm', sar: 'SAR 估算', pass: '采集次数' },

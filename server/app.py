@@ -1,10 +1,10 @@
-"""MRI 扫描模拟器的服务器：网页文件、登录和学习记录。数据存在一个 SQLite 文件里。
+"""Server of the imaging simulator: web files, sign-in and learning records. Data is kept in one SQLite file.
 
-环境变量
-  DATA_DIR        数据库和备份所在的目录，必须是持久存储。默认 ./data
-  WEB_DIR         网页文件目录。默认 ../web
-  SETUP_TOKEN     首次建立管理员账号用的安装口令，至少 20 个字符。没有设置时不能建立管理员
-  COOKIE_SECURE   默认 1。只有在本机用 http 测试时才设为 0
+Environment variables
+  DATA_DIR        folder for the database and backups; must be persistent. Default ./data
+  WEB_DIR         folder with the web files. Default ../web
+  SETUP_TOKEN     one-time token for creating the first administrator, at least 20 characters. Without it no administrator can be created
+  COOKIE_SECURE   default 1. Set to 0 only for local tests over http
 """
 import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
 from contextlib import contextmanager
@@ -25,9 +25,9 @@ WEB = Path(os.environ.get('WEB_DIR', HERE.parent / 'web'))
 SETUP_TOKEN = os.environ.get('SETUP_TOKEN', '')
 SECURE = os.environ.get('COOKIE_SECURE', '1') != '0'
 COOKIE = '__Host-mri' if SECURE else 'mri'
-SESSION_S = 12 * 3600          # 科室电脑常共用，登录半天后失效
+SESSION_S = 12 * 3600          # department computers are shared, so sessions end after half a day
 LINK_S = 7 * 86400
-GRACE_S = 60                   # 交卷时网络延迟的宽限
+GRACE_S = 60                   # allowance for network delay when submitting an exam
 ITEM_MAX = {'decide': (70,), 'screen': (20, 30), 'setup': (15,), 'geo': (20, 25), 'image': (20,), 'judge': (10,), 'time': (10,), 'dose': (15,)}
 USERNAME = re.compile(r'[a-z0-9._-]{3,32}')
 
@@ -65,7 +65,7 @@ class Fail(Exception):
         self.status, self.code = status, code
 
 
-# ---------------------------------------------------------------- 密码、会话、限速
+# ---------------------------------------------------------------- Passwords, sessions, rate limits
 def sha(t):
     return hashlib.sha256(t.encode()).hexdigest()
 
@@ -79,7 +79,7 @@ DUMMY = hash_pw(secrets.token_hex(8))
 
 
 def check_pw(pw, stored):
-    """账号不存在或没有密码时也算一次，避免从响应时间看出账号是否存在。"""
+    """Hash once even if the account does not exist or has no password, so that response time does not reveal it."""
     salt = bytes.fromhex((stored or DUMMY).split(':')[0])
     return hmac.compare_digest(hash_pw(pw, salt), stored or DUMMY) and bool(stored)
 
@@ -152,7 +152,7 @@ def new_link(c, uid):
     return tok
 
 
-# ---------------------------------------------------------------- 请求内容
+# ---------------------------------------------------------------- Request bodies
 class Body(BaseModel):
     model_config = ConfigDict(extra='forbid', str_max_length=200)
 
@@ -233,7 +233,7 @@ class Settings(Body):
     visibility: Literal['private', 'department']
 
 
-# ---------------------------------------------------------------- 应用
+# ---------------------------------------------------------------- App
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -243,7 +243,7 @@ CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; 
 async def guard(request: Request, call_next):
     api = request.url.path.startswith('/api/')
     if api and request.method != 'GET' and request.headers.get('x-mri') != '1':
-        r = JSONResponse({'error': 'forbidden'}, 403)          # 其他网站的表单带不了这个请求头
+        r = JSONResponse({'error': 'forbidden'}, 403)          # forms on other sites cannot send this header
     elif api and int(request.headers.get('content-length') or 0) > 20000:
         r = JSONResponse({'error': 'invalid'}, 413)
     else:
@@ -334,7 +334,7 @@ def activate(b: Activate, request: Request):
         good_pw(b.password, link_user(c, b.token)['username'])
     h = hash_pw(b.password)
     with db() as c:
-        u = link_user(c, b.token)          # 再查一次，链接只能用一次
+        u = link_user(c, b.token)          # check again, a link works only once
         c.execute('UPDATE users SET pw=? WHERE id=?', (h, u['id']))
         c.execute('DELETE FROM links WHERE user_id=?', (u['id'],))
         c.execute('DELETE FROM sessions WHERE user_id=?', (u['id'],))
@@ -370,7 +370,7 @@ def password(b: Password, request: Request, u=Depends(current)):
     return {'ok': True}
 
 
-# ---------------------------------------------------------------- 学习记录
+# ---------------------------------------------------------------- Learning records
 iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()
 
 
@@ -399,7 +399,7 @@ def finish(aid: str, b: Finish, u=Depends(current)):
         a = c.execute('SELECT * FROM attempts WHERE id=? AND user_id=?', (aid, u['id'])).fetchone()
         if not a or a['closed'] or (b.mode, b.region, b.case_id) != ('exam', a['region'], a['case_id']):
             raise Fail(400, 'invalid')
-        if a['finished'] is None:          # 重传时保留第一次的成绩
+        if a['finished'] is None:          # keep the first result when it is sent again
             now = time.time()
             c.execute('UPDATE attempts SET finished=?,used_s=?,scan_s=?,items=?,errors=?,late=? WHERE id=?', (now, b.used_s, b.scan_s, items, errors, now - a['started'] > a['limit_s'] + GRACE_S, aid))
     return {'ok': True}
@@ -414,7 +414,7 @@ def abandon(aid: str, u=Depends(current)):
 
 @app.post('/api/attempts')
 def record(b: Finish, u=Depends(current)):
-    if b.mode == 'exam':                   # 考核必须先登记开始时间
+    if b.mode == 'exam':                   # an exam must register its start first
         raise Fail(400, 'invalid')
     limit.add(f'att:{u["id"]}', 300, 86400)
     items, errors = b.packed()
@@ -446,7 +446,7 @@ def team(u=Depends(current)):
         return {'people': [{'id': p['id'], 'name': p['name'], 'username': p['username'], 'attempts': attempts_of(c, p['id'])} for p in q.fetchall()]}
 
 
-# ---------------------------------------------------------------- 账号。管理员能管理全部账号，但默认看不到别的老师的学员成绩
+# ---------------------------------------------------------------- Accounts. Administrators manage all accounts but by default cannot see results of other teachers' trainees
 def target(c, u, uid):
     t = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
     if not t or t['id'] == u['id'] or not (u['role'] == 'admin' or (t['role'] == 'trainee' and t['teacher_id'] == u['id'])):
@@ -515,7 +515,7 @@ def edit_user(uid: int, b: EditUser, u=Depends(staff)):
 @app.delete('/api/users/{uid}')
 def delete_user(uid: int, u=Depends(staff)):
     with db() as c:
-        t = target(c, u, uid)              # 不能删自己，所以总会留下至少一位管理员
+        t = target(c, u, uid)              # nobody can delete themselves, so one administrator always remains
         can_leave(c, t)
         c.execute('DELETE FROM users WHERE id=?', (uid,))
     return {'ok': True}
@@ -533,9 +533,9 @@ def no_api(rest: str):
     raise Fail(404, 'invalid')
 
 
-# ---------------------------------------------------------------- 启动和每日备份
+# ---------------------------------------------------------------- Start-up and daily backup
 def backup():
-    """用 SQLite 的在线备份，保留最近 14 天。"""
+    """SQLite online backup, kept for 14 days."""
     d = DATA / 'backups'
     d.mkdir(exist_ok=True)
     f = d / f'mri-{datetime.now(timezone.utc):%Y%m%d}.db'
@@ -555,7 +555,7 @@ def backup_loop():
     while True:
         try:
             backup()
-        except Exception as e:             # 备份失败不能影响使用，但要在日志里看得到
+        except Exception as e:             # a failed backup must not stop the service, but must show in the log
             print('backup failed:', repr(e), flush=True)
         time.sleep(86400)
 

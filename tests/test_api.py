@@ -1,4 +1,4 @@
-"""权限、登录和学习记录的测试。运行：WEB_DIR=<网页目录> pytest tests"""
+"""Tests for permissions, sign-in and learning records. Run: pytest tests"""
 import importlib, sqlite3, sys, time
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def add(boss, name, role='trainee', teacher=None):
 
 @pytest.fixture
 def team(mod):
-    """管理员、两位老师，每位老师一位学员"""
+    """An administrator and two teachers with one trainee each"""
     c = client(mod); assert c.get('/api/me').json()['setup'] is True
     assert c.post('/api/setup', json={'token': SETUP, 'name': 'Boss', 'username': 'boss', 'password': PW}).status_code == 200
     out = {'boss': login(mod, 'boss')}; ids = {}
@@ -91,9 +91,9 @@ def test_needs_custom_header(mod, team):
 def test_attempt_rules(team, mod, monkeypatch):
     c, ids = team; aid, r = exam(c['sta']); assert r.status_code == 200
     low = {**REC, 'items': [{**ITEMS[0], 'got': 0}, *ITEMS[1:]]}; assert c['sta'].put(f'/api/attempts/{aid}/finish', json=low).status_code == 200
-    a = c['sta'].get('/api/attempts').json()['attempts'][0]; assert a['items'][0]['got'] == 15 and a['done'] and not a['late']     # 重传不改成绩
+    a = c['sta'].get('/api/attempts').json()['attempts'][0]; assert a['items'][0]['got'] == 15 and a['done'] and not a['late']     # sending again does not change the result
     assert c['stb'].put(f'/api/attempts/{aid}/finish', json=REC).status_code == 400
-    assert c['sta'].post('/api/attempts', json=REC).status_code == 400                       # 考核不能跳过登记
+    assert c['sta'].post('/api/attempts', json=REC).status_code == 400                       # an exam cannot skip registration
     assert c['sta'].post('/api/attempts', json={**REC, 'mode': 'practice'}).status_code == 200
     for bad in ({'items': [{**ITEMS[0], 'got': 21}, *ITEMS[1:]]}, {'items': ITEMS[:3]}, {'items': ITEMS + [ITEMS[0]]}, {'errors': ['<b>']}, {'vendor': 'x'}, {'extra': 1}):
         assert c['sta'].post('/api/attempts', json={**REC, 'mode': 'practice', **bad}).status_code == 400, bad
@@ -126,7 +126,7 @@ def test_links_and_passwords(team, mod):
     assert a.post('/api/activate/check', json={'token': tok}).json()['username'] == 'sta'
     assert a.post('/api/activate', json={'token': tok, 'password': 'short'}).json()['error'] == 'weak'
     assert a.post('/api/activate', json={'token': tok, 'password': PW + '2'}).status_code == 200 and a.post('/api/activate', json={'token': tok, 'password': PW}).status_code == 400
-    assert c['sta'].get('/api/attempts').status_code == 401                                   # 旧会话失效
+    assert c['sta'].get('/api/attempts').status_code == 401                                   # the old session has ended
     s, s2 = login(mod, 'sta', PW + '2'), login(mod, 'sta', PW + '2'); assert s.post('/api/password', json={'old': 'x', 'password': PW}).json()['error'] == 'oldpw'
     assert s.post('/api/password', json={'old': PW + '2', 'password': PW}).status_code == 200 and s.get('/api/attempts').status_code == 200 and s2.get('/api/attempts').status_code == 401
     raw = (mod.DATA / 'mri.db').read_bytes(); assert PW.encode() not in raw and tok.encode() not in raw

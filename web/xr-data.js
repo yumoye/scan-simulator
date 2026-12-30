@@ -1,6 +1,6 @@
-/* X 线摄影的厂商参数名称、部位、投照体位、曝光条件和病例。内部统一用 p：
-   cz 中心线高度，cx 左右或前后偏移，rot 患者旋转，ang 球管向头侧倾角，sid 焦点到探测器距离 cm，fw、fh 照射野宽和高 mm，
-   kv 管电压，mas 手动曝光量，ma 管电流，aec 电离室（off side mid all），grid 滤线栅，foc 焦点（s 小 l 大），resp 呼吸（in ex free）。 */
+/* X-ray vendor parameter names, regions, projections, exposure settings and cases. The internal parameters p are:
+   cz central ray height, cx sideways or front-back offset, rot patient rotation, ang tube tilt towards the head, sid source to detector distance in cm, fw and fh field width and height in mm,
+   kv tube voltage, mas manual exposure, ma tube current, aec chambers (off side mid all), grid, foc focal spot (s small, l large), resp breathing (in ex free). */
 (function (root) {
 'use strict';
 const F = (k, label, unit, min, max, step, tip) => ({ k, label, unit, min, max, step, tip }), O = (k, label, unit, opts, tip) => ({ k, label, unit, tip, num: typeof (Array.isArray(opts[0]) ? opts[0][0] : opts[0]) === 'number', opts: opts.map(x => Array.isArray(x) ? x : [x, String(x)]) });
@@ -21,18 +21,18 @@ const VENDORS = {
   uih: { name: '联影', model: 'uDR 780i', run: '曝光', why: rank, note: near2, tabs: tabs('摆位', '曝光条件', { cz: '中心线高度', cx: '中心线偏移', ang: '球管角度', sid: 'SID', fw: '照射野宽', fh: '照射野高', kv: 'kV', mas: 'mAs', ma: 'mA', aec: 'AEC 电离室', grid: '滤线栅', foc: '焦点' }) }
 };
 
-/* ---------- 问诊和准备 ---------- */
+/* ---------- Questions and preparation ---------- */
 const ASK = [{ k: 'id', q: '姓名、出生日期和检查部位、左右侧对得上吗？' }, { k: 'inj', q: '受过伤吗？有没有麻木、无力或不能动？' }, { k: 'preg', q: '有没有怀孕的可能？' }, { k: 'metal', q: '要拍的部位有金属、膏药或首饰吗？' }, { k: 'coop', q: '能不能按要求站立、转身、屏气？' }, { k: 'prior', q: '最近拍过同一部位吗？' }];
 const NONE = { id: '都对得上，和申请单一致。', inj: '没有受伤，没有麻木和无力。', preg: '没有怀孕的可能。', metal: '没有。', coop: '可以。', prior: '最近没有拍过。' };
 const PREP = [{ k: 'metal', t: '取下照射野内的金属、膏药和厚衣物', why: '金属会挡住要看的结构，衣扣和膏药会被误认成病变。' }, { k: 'breath', t: '讲明呼吸口令，并练习一次', why: '呼吸不对会改变肺和膈肌的位置，也会让图像模糊。' }, { k: 'still', t: '用沙袋或海绵垫稳，提醒曝光时不动', why: '固定好可以减少模糊和重拍。' }, { k: 'guard', t: '遮挡照射野外的敏感器官，防护用品不进入照射野', why: '减少不必要的照射。防护用品进入照射野会挡住图像，还会让自动曝光偏高。' }, { k: 'out', t: '请陪同人员离开，关好防护门', why: '曝光时机房内只留患者。确实需要陪扶时，陪扶的人要穿防护用品。' }];
 const MARK = { k: 'mark', t: '左右标记', opts: [['edge', '曝光前放好，在照射野边缘，标患者的正确一侧'], ['over', '曝光前放好，压在要看的部位上'], ['post', '先不放，曝光后在电脑上加字']], ok: 'edge', why: '标记要在曝光时一起拍进图像，才能可靠地分清左右。放在边缘不会挡住结构。' };
 const pos = (ok, b, c, why) => ({ k: 'pos', t: '身体姿势', opts: [['a', ok], ['b', b], ['c', c]], ok: 'a', why });
 
-/* ---------- 图像问题 ---------- */
+/* ---------- Image problems ---------- */
 const FLAWS = [['none', '没有问题'], ['under', '曝光不足'], ['over', '曝光过度'], ['cut', '部位没有包全'], ['wide', '照射野过大'], ['rot', '体位旋转'], ['center', '中心线或距离不对'], ['resp', '呼吸配合不对'], ['motion', '运动模糊'], ['kv', '管电压不合适'], ['grid', '滤线栅使用不当'], ['metal', '金属异物'], ['mark', '左右标记不合格']];
 const FIX = { under: '图像颗粒多。增加 mAs，或检查电离室有没有选对。', over: '患者多受了照射。降低 mAs，或检查电离室有没有选对。', cut: '移动中心线，或适当放大照射野，把要看的部位包全。', wide: '缩小照射野。照射范围小，剂量和散射线都会减少。', rot: '把患者转正，让两侧对称，再曝光。', center: '把中心线对准要看的部位中央，并核对球管角度和 SID。', resp: '重新讲明口令，看到患者屏住气后再曝光。', motion: '增大管电流以缩短曝光时间，固定好患者后重拍。', kv: '按部位的厚薄改管电压。', grid: '躯干和颈椎要用滤线栅，四肢不用。', metal: '取下照射野内的金属后重拍。', mark: '重拍时先把标记放在照射野边缘、患者的正确一侧。' };
 
-/* ---------- 部位。box 为要包全的范围 [x0,x1,y0,y1,z0,z1] ---------- */
+/* ---------- Regions. box is the range to include [x0,x1,y0,y1,z0,z1] ---------- */
 const base = { cx: 0, rot: 0, ang: 0, sid: 110, ma: 320, aec: 'off', grid: 1, foc: 'l', resp: 'free' }, v = (name, dir, box, p, o = {}) => ({ name, dir, box, p: { ...base, cz: (box[4] + box[5]) / 2, ...p }, ...o });
 const REGIONS = {
   'xr-chest': { name: '胸部', body: '两肺', vol: 'trunk', F: 520, size: 2215671, side: 'R', blurb: '站立后前位和侧位。', prep: ['metal', 'breath', 'guard', 'out'],
@@ -58,7 +58,7 @@ const REGIONS = {
     views: { ap: v('踝关节前后位', 'ap', [70, 140, 100, 180, 100, 195], { kv: 58, mas: 3.2, fw: 130, fh: 170, sid: 100, ma: 200, grid: 0, foc: 's' }), lat: v('踝关节侧位', 'lat', [65, 145, 80, 192, 55, 185], { kv: 58, mas: 3.2, fw: 170, fh: 190, sid: 100, ma: 200, grid: 0, foc: 's' }) } }
 };
 
-/* ---------- 病例。size 为体厚倍数，want 为适合这位患者的条件，lesions 直接写进虚拟人体 ---------- */
+/* ---------- Cases. size scales body thickness, want holds settings suited to the patient, lesions are written into the virtual body ---------- */
 const C = (id, region, title, who, order, form, need, why, tip, o = {}) => ({ id, region: 'xr-' + region, title, who, order, form, need, why, tip, ok: true, a: {}, lesions: [], ...o }), no = (id, region, title, who, order, form, a, why) => C(id, region, title, who, order, form, [], why, '', { ok: false, a });
 const CASES = [
   C('x1', 'chest', '咳嗽、发热 4 天', '男，45 岁，门诊', '胸部正侧位', '问卷：无特殊。', ['pa', 'lat'], '可以检查。', '正位选两侧电离室，侧位选中间电离室。两张都要深吸气后屏住。', { lesions: [{ c: [112, 170, 476], r: [46, 44, 42], hu: 30, max: -300, soft: 1 }] }),

@@ -1,6 +1,6 @@
-/* 英文界面文字。键为界面中的中文原文，{0} 为插入的值。改中文原文时，这里的键要一起改。 */
+/* English UI text. Keys are the Chinese source strings in the UI; {0} marks an inserted value. When a source string changes, change its key here too. */
 (typeof window !== 'undefined' ? window : globalThis).EN = {
-  /* 成像计算提示 */
+  /* Imaging model messages */
   "TE 不能短于 {0} ms：带宽越低，读出越长。": "TE cannot be shorter than {0} ms: a lower bandwidth means a longer readout.",
   "TR 不能短于 {0} ms。": "TR cannot be shorter than {0} ms.",
   "TE 不能短于 {0} ms。": "TE cannot be shorter than {0} ms.",
@@ -16,7 +16,7 @@
   "TI 必须短于 TR。": "TI must be shorter than TR.",
   "TR 太短，一层都放不下。": "TR is too short for even one slice.",
   "头部": "Head",
-  /* 操作台、首页和评分 */
+  /* Console, home page and scoring */
   "正在载入{0}体模，{1}%": "Loading the {0} phantom, {1}%",
   "正在载入{0}体模": "Loading the {0} phantom",
   "{0}体模没有载入成功。请检查网络后重试。": "The {0} phantom did not load. Check your network and try again.",
@@ -84,6 +84,7 @@
   "腰椎：": "Lumbar spine: ",
   "SPIDER 腰椎 MRI 数据集": "SPIDER lumbar spine MRI dataset",
   "，CC BY 4.0，经过重采样和组织分类。": ", CC BY 4.0, resampled and divided into tissue classes.",
+  "，源自 IXI 数据集，CC BY-SA 3.0，经过重采样和组织分类。": ", derived from the IXI dataset, CC BY-SA 3.0, resampled and classified into tissues.",
   "颈椎、膝、肩、上腹部、盆腔：": "Cervical spine, knee, shoulder, upper abdomen and pelvis: ",
   "TotalSegmentator MRI 数据集": "TotalSegmentator MRI dataset",
   "，CC BY 4.0，经过重采样、组织分类和外形补全。": ", CC BY 4.0, resampled, divided into tissue classes and extended at the edges.",
@@ -218,7 +219,7 @@
   "正在保存成绩…": "Saving the result…",
   "成绩没有保存到服务器，已暂存在这台设备上，下次打开时会自动重传。": "The result could not be saved on the server. It is stored on this device and will be sent again the next time you open the page.",
   "练习序列、线圈、三平面定位和图像对比。": "Practise sequences, coils, three-plane positioning and image contrast.",
-  /* 教学步骤 */
+  /* Teaching steps */
   "{0} 页的 {1}，默认 {2}": "{1} on the {0} tab, default {2}",
   "与默认方案不同的参数：{0}{1}": "Parameters that differ from the default protocol: {0}{1}",
   "{0} 页的 {1} 改为 {2}": "set {1} on the {0} tab to {2}",
@@ -278,7 +279,7 @@
   "需要的序列都合格了，点“结束并评分”。": "All required sequences are acceptable. Select “Finish and score”.",
   "结束前确认该做的序列都做完，图像都看过。": "Before finishing, make sure that every sequence was done and every image was looked at.",
   "改为自己练习": "Continue on my own",
-  /* 记录、登录和学员 */
+  /* Records, sign-in and trainees */
   "最终图像有问题：{0}": "Problem in the final images: {0}",
   "没有看出：{0}": "Missed: {0}",
   "误报：{0}": "Reported but not present: {0}",
@@ -442,12 +443,12 @@
   "永久删除": "Delete permanently",
   "病例": "Case",
   "用时（秒）": "Time used (s)",
-  /* 成绩可见范围 */
+  /* Who can see results */
   "考核成绩只有你和带教老师{0}能看到。": "Only you and your supervisor {0} can see your exam results.",
   "考核成绩全科登录的人都能看到。": "Everyone in the department who signs in can see exam results.",
   "考核成绩目前只有你自己能看到，你还没有带教老师。": "Only you can see your exam results for now. You have no supervisor yet.",
   "考核成绩只有你自己能看到。": "Only you can see your exam results.",
-  /* 共用问诊、准备、头部病例和 GE 参数 */
+  /* Shared questions, preparation, head cases and GE parameters */
   "做过手术吗？体内有没有起搏器、支架、动脉瘤夹、人工耳蜗等植入物？": "Have you had any surgery? Do you have a pacemaker, stent, aneurysm clip, cochlear implant or any other implant?",
   "眼睛或身体里进过金属碎屑吗？现在身上还有哪些金属物品？": "Have metal fragments ever got into your eyes or body? What metal items are you wearing or carrying now?",
   "能平躺不动吗？怕不怕狭小空间？": "Can you lie flat and keep still? Are you afraid of narrow spaces?",
@@ -541,7 +542,7 @@
   "在三个定位像上旋转层组，对准解剖轴线。": "Rotate the slices on the three localizers to match the anatomical axes.",
   "检查 TR、TE、TI、Flip Angle 和 Fat SAT 是否符合这条序列的目的。": "Check that TR, TE, TI, Flip Angle and Fat SAT suit the purpose of this sequence.",
   "增大矩阵或减小 FOV。": "Increase the matrix or reduce the FOV.",
-  /* 西门子、飞利浦、联影 */
+  /* Siemens, Philips, United Imaging */
   "层数。越多覆盖越大；一个 TR 内放不下时，要分几次采集，时间成倍增加。": "Number of slices. More slices cover more. If they do not fit into one TR, several acquisitions are needed and the time multiplies.",
   "每个层块的层数。层块越厚，血液停留越久，远端血管越暗。": "Slices in each slab. In a thicker slab the blood stays longer, so distal vessels get darker.",
   "相位编码方向，一般选身体较窄、运动较少的方向。GE 设置的是频率方向，这里直接设相位方向。": "Phase-encoding direction, usually along the narrower side with less motion. GE sets the frequency direction; here you set phase directly.",
@@ -640,7 +641,7 @@
   "采集次数 Acqs": "Acquisitions (Acqs)",
   "GE 公布它上市约两年全球订单超过 500 台。没有找到各型号装机量的独立排名。": "GE reported more than 500 orders worldwide about two years after launch. No independent ranking of installed models was found. ",
   "参数名称和单位参照公开的 GE 扫描方案，按 Save Rx 再 Scan 的顺序操作。": "Parameter names and units follow published GE protocols, with Save Rx before Scan.",
-  /* 各部位和病例 */
+  /* Regions and cases */
   "没有进过金属碎屑，随身物品都已放进柜子。": "No metal fragments. All my things are in the locker.",
   "T2、FLAIR、DWI、T1、T2*": "T2, FLAIR, DWI, T1, T2*",
   "脑组织": "Brain",
@@ -888,7 +889,7 @@
   "当时说是动脉瘤，在脑子里夹了一个夹子。手术记录找不到了，也不知道是什么材料。": "They said it was an aneurysm and put a clip in my brain. The surgical record is lost and nobody knows what it is made of.",
   "较早的动脉瘤夹可能带铁磁性，进入磁场后移位会致命。材料和型号查清以前绝对不能进入扫描间，应调取手术记录，并由 MR 安全负责人和神经外科确认。": "Older aneurysm clips can be ferromagnetic. If one moves in the magnetic field, it can be fatal. The patient must never enter the scan room until the material and model are known. Get the surgical record and have the MR safety officer and neurosurgery confirm.",
   "试着改变层块数、重叠和 Flip Angle，看远端血管怎样变化。": "Change the number of slabs, the overlap and Flip Angle, and watch how the distal vessels change.",
-  /* CT 和 X 线共用流程 */
+  /* Workflow shared by CT and X-ray */
   "从 {0} 个病例中随机抽一个，其中有{1}的患者。": "One of {0} cases is chosen at random. Some of the patients {1}.",
   "还没有选择：{0}。": "Not chosen yet: {0}.",
   "{0}：应选“{1}”。{2}": "{0}: should be “{1}”. {2}",
@@ -913,7 +914,7 @@
   "离开前再看一眼患者的位置和状态。": "Before you leave, look once more at the patient’s position and condition.",
   "需要的图像都合格了，点“结束并评分”。": "All the images you need are acceptable. Press “Finish and score”.",
   "结束前确认该做的都做完，图像都看过。": "Before you finish, make sure everything is done and every image has been viewed.",
-  /* CT 参数、部位和病例 */
+  /* CT parameters, regions and cases */
   "管电压。低一些，碘更亮、剂量更低，但噪声变大。骨和体型大的患者用高一些。": "Tube voltage. Lower values make iodine brighter and reduce dose, but add noise. Use higher values for bone and larger patients.",
   "自动管电流的目标。它决定图像噪声和剂量，机器再按每一层的粗细调节管电流。": "The target for automatic tube current. It sets image noise and dose, and the scanner adjusts the current to the thickness of each slice.",
   "噪声指数是希望得到的噪声，数值越小，图像越细腻，剂量越高。按本序列的默认层厚计。": "Noise Index is the noise you are aiming for. Smaller values give smoother images and a higher dose. It refers to this series’ default slice thickness.",
@@ -1225,12 +1226,12 @@
   "纵隔窗": "Mediastinal window",
   "腹窗": "Abdominal window",
   "血管窗": "Vascular window",
-  /* CT 成像计算提示 */
+  /* CT imaging model messages */
   "扫描要 {0} 秒，患者最多能屏气 {1} 秒。": "The scan takes {0} seconds, and the patient can hold for {1} seconds at most.",
   "扫描范围太短。请拖动定位像上的起止线。": "The scan range is too short. Drag the start and end lines on the scout.",
   "部分层面需要的管电流超过上限，那里噪声会变大。可以提高最大 mA、降低螺距或延长旋转时间。": "Some slices need more tube current than the limit allows and will be noisier. Raise the maximum mA, lower the pitch or lengthen the rotation time.",
   "层间隔大于层厚，层与层之间会漏掉组织。": "The slice interval exceeds the thickness, so tissue between slices is missed.",
-  /* CT 操作台 */
+  /* CT console */
   "{0}，拖动黄线改变扫描范围和视野，也可以在下方输入数值": "{0}. Drag the yellow lines to change the scan range and field of view, or type the values below",
   "已把范围和视野复制到 {0}。": "Range and field of view copied to {0}.",
   "已完成 {0} 次": "Done {0}×",
@@ -1329,7 +1330,7 @@
   "2026 年上半年 CT 中标统计": "CT tender statistics, first half of 2026",
   "公开论文中的联影重建算法名称": "United Imaging kernel names in a published paper",
   "累计": "Total",
-  /* 顶栏、首页和数据来源页 */
+  /* Header, home and data sources pages */
   "查看全部 {0} 部位": "See all {0} regions",
   "{0}的立体模型，一个断层平面在其中上下移动": "3D model of the {0}, with a slice plane moving up and down through it",
   "打开{0} {1}": "Open {0} {1}",
@@ -1372,7 +1373,7 @@
   "虚拟患者的来源、参数的依据，以及使用时要注意的地方。": "Where the virtual patients come from, what the parameters are based on, and what to keep in mind.",
   "首页": "Home",
   "检查方式": "Examination type",
-  /* X 线参数、部位和病例 */
+  /* X-ray parameters, regions and cases */
   "中心线对准的高度，从虚拟人体底端算起。也可以在摆位画面里拖动。": "Height of the central ray, measured from the bottom of the virtual body. You can also drag it in the positioning view.",
   "中心线在画面里左右移动的距离。0 为要拍部位的中央。": "How far the central ray is moved sideways in the view. 0 is the middle of the target region.",
   "患者身体转了多少度。0 为没有旋转。": "How many degrees the patient is turned. 0 means no rotation.",
@@ -1641,7 +1642,7 @@
   "不适用。": "Not applicable.",
   "有点害怕，脚会动，家长可以在门外安抚。": "A little frightened and the foot may move. The parent can comfort the child from outside the door.",
   "随意改条件，看图像和剂量怎么变。": "Change any setting and see how the image and dose respond.",
-  /* X 线操作台 */
+  /* X-ray console */
   "已曝光 {0} 次": "Exposed {0}×",
   "偏离指数 {0}，在 −2 到 +2 之间较合适。实际 {1} mAs，体表入射剂量约 {2} mGy。": "Deviation index {0}. Between −2 and +2 is suitable. Actual exposure {1} mAs, entrance dose about {2} mGy.",
   "体表入射剂量超过我国典型成人的参考水平 {0} mGy。": "The entrance dose is above the Chinese reference level of {0} mGy for a typical adult.",
@@ -1706,7 +1707,7 @@
   "并取整，使用前应由带教老师按本院设备校准。": "and are rounded. A teacher should adjust them to your own equipment before use.",
   "剂量参考水平取自": "The dose reference levels come from",
   "附录 C，2027 年 1 月 1 日起实施。它用来发现异常偏高的剂量，不是单个患者的限值。": ", Appendix C, in force from 1 January 2027. They are for finding unusually high doses and are not limits for individual patients.",
-  /* 由两段拼成的病例解释 */
+  /* Case explanations assembled from two parts */
   "臀部皮下的“小机器”很可能是脊髓刺激器。这类植入物是否允许扫描取决于具体型号和条件。型号没有查清以前必须先停下，由 MR 安全负责人和放射科医生确认后再决定。": "The “small device” under the skin of the buttock is very likely a spinal cord stimulator. Whether such an implant may be scanned depends on the exact model and its conditions. Until the model is known, stop here. The MR safety officer and a radiologist must confirm before any decision.",
   "这很可能是人工耳蜗。只取下体外部分并不够，体内的磁铁可能移位或发热。这类植入物是否允许扫描取决于具体型号和条件。型号没有查清以前必须先停下，由 MR 安全负责人和放射科医生确认后再决定。": "This is very likely a cochlear implant. Taking off the outer part is not enough: the magnet inside may move or heat up. Whether such an implant may be scanned depends on the exact model and its conditions. Until the model is known, stop here. The MR safety officer and a radiologist must confirm before any decision.",
 };

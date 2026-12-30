@@ -1,11 +1,11 @@
-/* 学习记录的保存。连着服务器并已登录时存在服务器上；没有服务器或没有登录时，只存在这台设备的浏览器里。 */
+/* Storage of learning records. On the server when signed in; otherwise only in this browser. */
 (function () {
 'use strict';
 const LOCAL = 'mri-records', QUEUE = 'mri-queue';
 let remote = false, user = null, visibility = 'private', setup = false;
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
-/* 所有请求都带自定义请求头，服务器据此拒绝其他网站发来的请求 */
+/* Every request carries a custom header; the server uses it to reject requests sent from other sites */
 async function api(path, method = 'GET', body) {
   let r; try { r = await fetch('api/' + path, { method, credentials: 'same-origin', headers: { 'X-MRI': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw Object.assign(new Error('network'), { code: 'network' }); }
   const j = /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
@@ -18,7 +18,7 @@ async function init() {
   await flush();
 }
 function take(j) { user = j.user; visibility = j.visibility; setup = !!j.setup; }
-/* 网络中断时暂存的成绩，下次由同一个人登录后重传 */
+/* Results held back during a network failure, sent again when the same person next signs in */
 async function flush() {
   if (!user) return; const left = [];
   for (const x of read(QUEUE)) { if (x.user !== user.id) { left.push(x); continue; } try { await send(x.id, x.rec); } catch (e) { if (!e.status || e.status >= 500 || e.status === 401 || e.status === 429) left.push(x); } }

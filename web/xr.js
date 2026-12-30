@@ -1,40 +1,40 @@
-/* X 线摄影操作台：对中心线和照射野、曝光条件、曝光、图像判断、评分、教学步骤。流程外框在 core.js。 */
+/* X-ray console: centring and collimation, exposure settings, exposure, image review, scoring, teaching steps. The workflow frame is in core.js. */
 (function () {
 'use strict';
 const { $, $$ } = Core, Sm = XRSim, D0 = XRDATA, { VENDORS, REGIONS, CASES, MAS, near } = D0;
-I18N.bind(D0); I18N.set(I18N.lang);   // app.js 已经定好语言，这里登记后马上换成同一种
+I18N.bind(D0); I18N.set(I18N.lang);   // app.js has already set the language, so switch right after registering
 let H = null, C = null, busy = null, uid = 1, undo = null; const vols = {}, cache = new Map();
 const S = () => C.S, V = () => C.V, reg = () => C.reg(), kase = () => C.kase(), cur = () => S().queue.find(q => q.id === S().sel), vw = k => reg().views[k], vname = k => vw(k).name;
 const memo = (k, f) => { let a = cache.get(k); if (a === undefined) { a = f(); cache.set(k, a); if (cache.size > 200) cache.delete(cache.keys().next().value); } return a; };
 const f1 = v => v < 1 ? v.toFixed(2) : v.toFixed(1), r5 = v => Math.round(v / 5) * 5;
 
-/* ---------- 几何和合适的条件 ---------- */
-/* 中心到皮肤的距离按这一段身体的外形算，探测器再留 30 mm */
+/* ---------- Geometry and suitable settings ---------- */
+/* Distance from the center to the skin follows the body outline in this range; the detector sits 30 mm further */
 const G = k => memo(`g${S().region}${k}`, () => { const { dir, box } = vw(k), b = CTSim.bounds(H, box[4], box[5], o => H.raw[o] > -300), m = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2]; return { dir, box, fat: kase().size || 1, back: (dir === 'ap' ? b[3] - m[1] : dir === 'pa' ? m[1] - b[2] : b[1] - m[0]) + 30, front: dir === 'ap' ? m[1] - b[2] : dir === 'pa' ? b[3] - m[1] : m[0] - b[0] }; });
 const mag = (k, p) => p.sid * 10 / (p.sid * 10 - G(k).back);
 const shot = (g, p, w = 84) => { const pr = Sm.project(H, g, p, w, Math.max(20, Math.round(w * p.fh / p.fw))), sg = Sm.signal(pr, p); return { pr, sg, lv: Sm.level(pr, sg) }; };
-/* 目标曝光量由标准体型和推荐条件定出。换体型或管电压后，按同样的探测器信号重新算 mAs */
+/* Target exposure comes from a standard body and the recommended settings. For another body size or voltage, recompute the mAs for the same detector signal */
 const EI = k => memo(`ei${S().region}${k}`, () => { const p = vw(k).p; return shot({ ...G(k), fat: 1 }, p).lv * p.mas; });
 function recP(k) { return memo(`rec${S().id}${k}`, () => { const p = { ...vw(k).p, ...((kase().want || {})[k] || {}) }; if (kase().want || kase().size) p.mas = near(MAS, EI(k) / shot(G(k), p).lv); return p; }); }
 const recMas = k => memo(`rm${S().id}${k}`, () => { const p = recP(k); return EI(k) / shot(G(k), p).lv; });
-/* 自动曝光：选中的电离室收到规定的信号就停止 */
+/* Automatic exposure: stop when the selected chambers receive the set signal */
 const CT0 = (k, a) => memo(`ct${S().id}${k}${a}`, () => { const p = { ...recP(k), aec: a }, r = recP(k).aec === 'off' ? 'mid' : recP(k).aec, s = shot(G(k), p); return Sm.chamber(s.pr, s.sg, r) * recMas(k); });
-function calc(k, p) {                               // 实际曝光量、曝光指数、剂量、时间
+function calc(k, p) {                               // Actual exposure, exposure index, dose, time
   return memo(JSON.stringify([S().id, k, p]), () => { const g = G(k), s = shot(g, p), max = p.ma * 1; let mas = p.mas; if (p.aec !== 'off') mas = Math.max(.3, Math.min(max, CT0(k, p.aec) / Sm.chamber(s.pr, s.sg, p.aec))); return { mas, di: 10 * Math.log10(s.lv * mas / EI(k)), t: mas / p.ma, ...Sm.dose(H, g, p, mas) }; });
 }
 const refDose = k => calc(k, { ...recP(k), aec: 'off', mas: recMas(k) });
 
-/* ---------- 病例状态 ---------- */
+/* ---------- Case state ---------- */
 const restore = () => { if (undo) undo(); undo = null; };
 function init(s, c) { cache.clear(); uid = 1; Object.assign(s, { queue: [], sel: null, vp: 'pos', side: 'par', tab: null, show: null, time: 0, dap: 0, fresh: true }); restore(); if (H && c.lesions.length) undo = Sm.patch(H, c.lesions); }
-function mk(k) {                                    // 设备停在上一位患者的位置，需要自己对准
+function mk(k) {                                    // The unit is still where the previous patient left it, so the user has to centre it
   const w = vw(k).p, p = { ...w }; if (!kase().free) { const j = uid % 2 ? 1 : -1; Object.assign(p, { cz: Math.round(w.cz - 42 * j), cx: 24 * j, rot: 8 * j, ang: 0, sid: 110, fw: Math.min(430, r5(w.fw * 1.3)), fh: Math.min(430, r5(w.fh * 1.25)), resp: 'free' }); } else p.cz = Math.round(p.cz); return { id: 'q' + uid++, key: k, p, scans: [] };
 }
 function build() { const s = S(); s.fresh = false; s.queue = kase().need.map(mk); s.sel = s.queue[0].id; }
 const speed = p => { const c = kase(), s = S(), R = reg(); return (c.motion || 0) * (s.prep.includes('still') || !R.prep.includes('still') ? 1 : 1.5) + (R.prep.includes('still') && !s.prep.includes('still') ? 5 : 1) + (R.prep.includes('breath') && p.resp === 'free' ? 5 : 0); };
 const env = p => ({ move: speed(p) * 1, coached: !reg().prep.includes('breath') || S().prep.includes('breath'), metal: kase().metal && !S().prep.includes('metal') ? kase().metal : null, mark: S().set.mark || 'edge' });
 
-/* ---------- 判断图像 ---------- */
+/* ---------- Image review ---------- */
 function truth(sc) {
   if (sc.t) return sc.t; const { key: k, p } = sc, w = recP(k), g = G(k), b = g.box, M = mag(k, p), hw = p.fw / M / 2, hh = p.fh / M / 2, W = (g.dir === 'lat' ? b[3] - b[2] : b[1] - b[0]) / 2, tilt = Math.abs(p.ang - w.ang), f = [];
   const out = Math.max(p.cz + hh < b[5] ? b[5] - p.cz - hh : 0, p.cz - hh > b[4] ? p.cz - hh - b[4] : 0, W + Math.abs(p.cx) - hw), area = p.fw * p.fh / (w.fw * w.fh) * (w.sid / p.sid) ** 0, dz = Math.abs(p.cz - w.cz), dx = Math.abs(p.cx), far = p.sid < w.sid * .85 || p.sid > w.sid * 1.2, d = sc.r.di, move = sc.env.move * sc.r.t, resp = w.resp !== 'free' && (p.resp !== w.resp || !sc.env.coached);
@@ -43,7 +43,7 @@ function truth(sc) {
 }
 const probe = q => truth({ key: q.key, p: q.p, env: env(q.p), r: calc(q.key, q.p) });
 
-/* ---------- 界面 ---------- */
+/* ---------- UI ---------- */
 const PANES = () => [['pos', tr('摆位')], ['img', tr('图像')]], note = t => { const e = $('#rx'); if (e) e.textContent = t; };
 function view(el) {
   const s = S(); if (s.fresh) build(); if (!Object.keys(V().tabs).includes(s.tab)) s.tab = Object.keys(V().tabs)[0]; el.className = 'stage';
@@ -91,7 +91,7 @@ function readout() {
   const r = $('#run'); if (r && !busy) { r.textContent = tr(V().run); r.disabled = holdMA(p); } C.clock();
 }
 
-/* 摆位画面：体表、光野、电离室 */
+/* Positioning view: body surface, light field, chambers */
 const FV = () => reg().F; let sk = null;
 function skin() {
   const s = S(), q = cur(), cv = $('#skin'); if (!cv || !q) return; const w = 220, g = G(q.key); sk = memo(`sk${s.region}${q.key}${q.p.rot}`, () => Sm.skin(H, g, q.p.rot, FV(), w));
@@ -99,7 +99,7 @@ function skin() {
   const b = cv.getBoundingClientRect(), W = 720, Hh = Math.round(W * (b.height || 9) / (b.width || 8)); cv.width = W; cv.height = Hh; const y = cv.getContext('2d'), k = Math.max(W, Hh); y.imageSmoothingQuality = 'high'; y.drawImage(t, (W - k) / 2, (Hh - k) / 2, k, k);
   $('#ptag').textContent = vname(q.key); const xd = Math.abs(sk.r[0]) > Math.abs(sk.r[1]), pos = xd ? sk.r[0] > 0 : sk.r[1] > 0, n = xd ? [tr('右'), tr('左')] : [tr('前'), tr('后')]; $('#pl').textContent = pos ? n[0] : n[1]; $('#pr').textContent = pos ? n[1] : n[0]; light();
 }
-/* 画面坐标：以目标中心为原点，横轴向画面右，纵轴向头侧 */
+/* View coordinates: origin at the target center, horizontal axis to the right of the view, vertical axis towards the head */
 function frame() { const cv = $('.vp[data-v=pos] .topc'), w = cv.clientWidth, h = cv.clientHeight, k = Math.max(w, h) / FV(), m = sk.m[2]; return { cv, w, h, k, X: a => w / 2 + a * k, Y: z => h / 2 - (z - m) * k }; }
 function light() {
   const s = S(), q = s && s.queue.length && cur(); if (!q || !sk || !$('.vp[data-v=pos] .topc') || !$('.vp[data-v=pos] .topc').clientWidth) return; const { cv, w, h, k, X, Y } = frame(), p = q.p, M = mag(q.key, p), hw = p.fw / M / 2, hh = p.fh / M / 2, dpr = Math.min(2, devicePixelRatio || 1), c = X(sk.su * p.cx), y = Y(p.cz), g = G(q.key), b = g.box, W = (g.dir === 'lat' ? b[3] - b[2] : b[1] - b[0]) / 2;
@@ -112,13 +112,13 @@ function light() {
 }
 function bindLight() {
   const cv = $('.vp[data-v=pos] .topc'); let d = null; const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, show = () => { const p = cur().p; for (const k of ['cz', 'cx', 'fw', 'fh']) { const i = $('#p-' + k); if (i) i.value = Math.round(p[k]); } };
-  cv.onpointerdown = e => { if (busy) return; const [x, y] = at(e), f = frame(), p = cur().p, M = mag(cur().key, p), c = f.X(sk.su * p.cx), cy = f.Y(p.cz), hw = p.fw / M / 2 * f.k, hh = p.fh / M / 2 * f.k, dx = Math.abs(Math.abs(x - c) - hw), dy = Math.abs(Math.abs(y - cy) - hh); d = { x, y, k: dx < 16 && Math.abs(y - cy) < hh + 10 && dx <= dy ? 'fw' : dy < 16 && Math.abs(x - c) < hw + 10 ? 'fh' : 'move' }; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 不支持时照常拖动 */ } };
+  cv.onpointerdown = e => { if (busy) return; const [x, y] = at(e), f = frame(), p = cur().p, M = mag(cur().key, p), c = f.X(sk.su * p.cx), cy = f.Y(p.cz), hw = p.fw / M / 2 * f.k, hh = p.fh / M / 2 * f.k, dx = Math.abs(Math.abs(x - c) - hw), dy = Math.abs(Math.abs(y - cy) - hh); d = { x, y, k: dx < 16 && Math.abs(y - cy) < hh + 10 && dx <= dy ? 'fw' : dy < 16 && Math.abs(x - c) < hw + 10 ? 'fh' : 'move' }; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* Dragging still works where this is unsupported */ } };
   cv.onpointermove = e => { if (!d) return; const [x, y] = at(e), f = frame(), p = cur().p, M = mag(cur().key, p), cl = (v, a, b) => Math.max(a, Math.min(b, v)); if (d.k === 'move') { p.cx = cl(p.cx + (x - d.x) / f.k * sk.su, -150, 150); p.cz = cl(p.cz - (y - d.y) / f.k, 0, 680); } else if (d.k === 'fw') p.fw = cl(2 * M * Math.abs(x - f.X(sk.su * p.cx)) / f.k, 80, 430); else p.fh = cl(2 * M * Math.abs(y - f.Y(p.cz)) / f.k, 80, 430); d.x = x; d.y = y; light(); show(); };
   cv.onpointerup = cv.onpointercancel = () => { if (d) { const p = cur().p; p.cx = Math.round(p.cx); p.cz = Math.round(p.cz); p.fw = r5(p.fw); p.fh = r5(p.fh); d = null; light(); show(); readout(); C.soon(); } };
 }
 addEventListener('resize', () => { if (C.S && C.S.step === 'scan' && $('#skin')) { skin(); } });
 
-/* 图像 */
+/* Images */
 const shown = () => { const s = S(); if (!s || !s.show) return null; const q = s.queue.find(x => x.id === s.show.q); return q && q.scans[s.show.n] ? { q, sc: q.scans[s.show.n] } : null; };
 function picture(sc) {
   return memo('im' + sc.id, () => { const w = 460, p = sc.p, h = Math.round(w * p.fh / p.fw), g = G(sc.key), m = sc.env.metal && Sm.patch(H, sc.env.metal.map(c => ({ c, r: [4, 4, 5], hu: 9000 }))), pr = Sm.project(H, g, { ...p, resp: sc.env.coached ? p.resp : 'free' }, w, h); if (m) m(); const M = mag(sc.key, p), spot = (p.foc === 's' ? .6 : 1.2) * (M - 1); return { a: Sm.image(pr, Sm.signal(pr, p), sc.r.mas, { seed: sc.seed, blur: spot > .3 ? spot : 0, move: sc.env.move * sc.r.t > .3 ? sc.env.move * sc.r.t : 0 }), w, h }; });
@@ -133,7 +133,7 @@ function result() {
   $('#inv').onclick = () => { s.inv = !s.inv; result(); $('#inv').focus({ preventScroll: true }); }; $('#dark').onchange = e => { s.dark = +e.target.value; result(); $('#dark').focus({ preventScroll: true }); }; if ($('#nth')) $('#nth').onchange = e => { s.show.n = +e.target.value; side(); result(); };
 }
 
-/* ---------- 曝光 ---------- */
+/* ---------- Exposure ---------- */
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function run() {
   if (busy) return; const s = S(), q = cur(); if (holdMA(q.p)) return; const job = busy = { stop: false }, p = { ...q.p }, e = env(p), r = calc(q.key, p), sc = { id: `${s.id}-${q.id}-${q.scans.length}-${Date.now()}`, key: q.key, p, env: e, r, seed: q.scans.length * 5 + uid };
@@ -141,7 +141,7 @@ async function run() {
   $('#rmid').innerHTML = `<p>${tr('曝光中')}</p>`; await wait(60); picture(sc); busy = null; if (job.stop || C.S !== s) return; q.scans.push(sc); s.dap += r.dap; s.time += 25; s.show = { q: q.id, n: q.scans.length - 1 }; s.side = kase().free ? 'par' : 'qc'; if (s.step === 'scan' && $('#rmid')) { side(); result(); }
 }
 
-/* ---------- 评分 ---------- */
+/* ---------- Scoring ---------- */
 const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - b) / (a - b)));
 function grade(it, err) {
   const s = S(), c = kase(), gn = [], im = [], dn = [], n = c.need.length; let ge = 0, img = 0, lim = 0; if (s.fresh) build(); const GEO = { cut: 'cover', wide: 'colli', rot: 'rot', center: 'center' };
@@ -155,7 +155,7 @@ function grade(it, err) {
   const more = s.queue.flatMap(q => q.scans).length - c.need.length; if (s.dap > lim * 1.6) { err('dose:over'); dn.push(tr('剂量偏高。常见原因是照射野过大、曝光量太高或重复曝光。')); } if (more > 0) dn.push(tr`比申请单多曝光 ${more} 次。`); it('dose', 15, 15 * done * ramp(s.dap, lim * 1.6, lim * 3.2), dn);
 }
 
-/* ---------- 教学步骤 ---------- */
+/* ---------- Teaching steps ---------- */
 function steps(P) {
   const s = S(), c = kase(), T = Object.keys(V().tabs); if (s.fresh) return P(1, '对准中心线和照射野', tr('进入操作台。'), tr('先看摆位画面里的光野在哪里。'), '[data-go=scan]');
   const lab = (i, k) => tr(V().tabs[T[i]].find(x => x.k === k).label), name = (i, k, v) => { const o = V().tabs[T[i]].find(x => x.k === k), y = o.opts && o.opts.find(z => String(z[0]) === String(v)); return y && !o.num ? tr(y[1]) : v + (o.unit ? ' ' + o.unit : ''); };
@@ -173,7 +173,7 @@ function steps(P) {
   return null;
 }
 
-/* ---------- 接入 ---------- */
+/* ---------- Register ---------- */
 C = Core.make({
   id: 'xr', name: 'X 线', about: '练习体位、中心线、照射野和曝光条件。', VENDORS, REGIONS, CASES, ASK: D0.ASK, NONE: D0.NONE, PREP: D0.PREP, FLAWS: D0.FLAWS, FIX: D0.FIX, ITEM: { geo: '中心线和照射野' },
   scanWord: '曝光', toScan: '进入操作台', prepTitle: '曝光前完成的事项', holdWord: '需要停下', askWhy: '拍错部位、拍错侧，或者没有问到怀孕，都要靠当面核对才能避免。', qcAsk: '先看清整张图像，再选出问题，可以多选。',
@@ -181,7 +181,7 @@ C = Core.make({
   <details><summary>${tr('虚拟人体所用的公开影像')}</summary><p><a href="https://zenodo.org/records/10047292">${tr('TotalSegmentator CT 数据集 2.0.1')}</a>${tr('，CC BY 4.0，经过重采样、去除对比剂和组织分类。作者 Wasserthal J 等。')}</p></details>
   <details><summary>${tr('曝光条件和剂量的依据')}</summary><p>${tr('曝光条件参考')}<a href="https://umsystem.pressbooks.pub/proceduresrev/back-matter/appendix-a-exp-factors-img-acq/">${tr('密苏里大学公开的摄影条件表')}</a>${tr('并取整，使用前应由带教老师按本院设备校准。')}</p><p>${tr('剂量参考水平取自')}<a href="https://www.nhc.gov.cn/fzs/c100048/202607/985c9a82b46349d38816cdaf1189ba35/files/WST%20908%E2%80%942026.pdf">WS/T 908—2026</a>${tr('附录 C，2027 年 1 月 1 日起实施。它用来发现异常偏高的剂量，不是单个患者的限值。')}</p></details>
   <details><summary>${tr('各厂商机型和名称的依据')}</summary>${Object.values(VENDORS).map(v => `<p><b>${tr`${v.name} ${v.model}：`}</b>${v.why}${v.note}</p>`).join('')}</details>`,
-  minutes: (R, cs) => 6 + 3 * Math.max(...cs.map(c => c.need.length)), stop() { if (busy) busy.stop = true; busy = null; restore(); }, busy: () => busy, vendor() { S().tab = null; }, moved() { /* 摆位只影响之后的曝光 */ },
+  minutes: (R, cs) => 6 + 3 * Math.max(...cs.map(c => c.need.length)), stop() { if (busy) busy.stop = true; busy = null; restore(); }, busy: () => busy, vendor() { S().tab = null; }, moved() { /* Setup changes affect only later exposures */ },
   async load(R, on) { restore(); if (!vols[R.vol]) { const v = await CTSim.loadVolume(R.vol, on); for (const k in vols) delete vols[k]; vols[R.vol] = v; } H = vols[R.vol]; },
   init, console: view, clock: () => S().fresh ? '' : `<span class="x">${tr('累计')} </span>DAP <b>${Math.round(S().dap)}</b><span class="x"> µGy·m²</span>`, truth, grade, steps, stepCount: c => c.need.length * 4, scans: () => S().queue.flatMap(q => q.scans), time: () => S().time
 });

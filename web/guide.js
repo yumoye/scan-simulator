@@ -1,4 +1,4 @@
-/* 教学方式：根据当前状态算出下一步，说明做什么、为什么，并标出要操作的地方。 */
+/* Teaching mode: work out the next step from the current state, say what to do and why, and highlight the control. */
 (function () {
 'use strict';
 const { add, dot, rotAbout } = Sim, M = () => window.MRI, S = () => window.MRI.S;
@@ -8,7 +8,7 @@ const setupOK = () => S().coil === M().reg().coil[0][0] && S().mark === M().reg(
 const prepDone = () => setupOK() && DATA.PREP.every(x => S().prep.includes(x.k));
 const VN = () => ({ sag: tr('矢状'), cor: tr('冠状'), tra: tr('横轴') });
 
-/* 目标方向与当前层组的偏差；在三个定位像中找出转动后改善最多的一个 */
+/* Deviation of the current slice group from the target; find the localizer where rotating helps most */
 function errOf(g, t) {
   const deg = x => Math.acos(Math.min(1, Math.abs(x))) * 180 / Math.PI, un = add(t.u, g.n, -dot(t.u, g.n)), l = Math.hypot(...un) || 1;
   return [deg(dot(g.n, t.n)), Math.min(deg(dot(g.u, un) / l), deg(dot(g.v, un) / l))];
@@ -22,18 +22,18 @@ function turn(q) {
   return best;
 }
 const caps = s => s.replace(/^./, c => c.toUpperCase());
-/* 从现在的参数改到 to，需要动哪些控件 */
+/* Controls to change to get from the current parameters to those in `to` */
 function diffs(q, to) {
   const V = M().V, val = (x, p) => { const v = x.get(p); if (!x.opts) return v + (x.unit ? ' ' + x.unit : ''); const o = x.opts(p, q.g).find(y => String(y[0]) === String(v)); return o ? tr(o[1]) : v; };
   const d = Object.entries(V.tabs).flatMap(([t, l]) => l.filter(x => (!x.only || x.only.includes(q.p.type)) && (!x.resp || M().reg().resp) && x.get(q.p) !== x.get(to)).map(x => ({ t, x, v: val(x, to), name: x.lab ? x.lab(q.p, q.g) : x.label })));
   return { list: d, sel: !d.length ? null : S().side !== 'par' ? '[data-side=par]' : S().tab === d[0].t ? '#p-' + d[0].x.k : `[data-tab="${d[0].t}"]` };
 }
-/* 与默认方案不同的参数：说明文字和第一个参数的位置 */
+/* Parameters that differ from the default protocol: text and position of the first one */
 function changed(q) {
   const d = diffs(q, M().seqOf(q).p); if (!d.list.length) return {};
   return { text: tr`与默认方案不同的参数：${d.list.map(y => tr`${tr(y.t)} 页的 ${y.name}，默认 ${y.v}`).join(tr('；'))}${tr('。')}`, sel: d.sel };
 }
-/* 默认参数对这位患者不够时，找一个改动最少又没有问题的办法 */
+/* When the defaults do not suit this patient, find the smallest change that leaves no problem */
 function suggest(q) {
   const p = q.p, one = [{ resp: 'rtr' }, ...[10, 20, 30, 40, 60, 80, 100].map(k => ({ os: Math.min(140, p.os + k) })), { pat: 2 }, { pat: 3 }, ...[1, 2, 3].map(k => ({ nex: p.nex + k })), ...[.85, .7, .55].map(k => ({ ny: Math.max(64, Math.round(p.ny * k / 8) * 8) })), ...[.85, .7].map(k => ({ nsl: Math.round(p.nsl * k), thk: Math.round(p.thk / k * 10) / 10 }))];
   const ok = c => { const r = { ...p, ...c }, e = M().env(), t = M().truth({ p: r, g: q.g, pose: M().pose(), env: e }); return !Sim.calc(r, e).errors.length && !t.f.some(x => x !== 'tilt' && !(x === 'motion' && M().kase().motion > 1)); };
@@ -41,7 +41,7 @@ function suggest(q) {
   if (!hit) return {}; const d = diffs(q, { ...p, ...hit });
   return { text: tr`可以这样改：${d.list.map(y => tr`${tr(y.t)} 页的 ${y.name} 改为 ${y.v}`).join(tr('；'))}${tr('。')}`, sel: d.sel };
 }
-/* 当前序列需要改的参数 */
+/* Parameters to change in the current sequence */
 function paramAdvice(q, now) {
   const E = M().env(), c = Sim.calc(q.p, E), out = c.errors.map(M().L), f = now.f.filter(x => ['contrast', 'fold', 'noise', 'blur', 'motion'].includes(x) && !(x === 'motion' && M().kase().motion > 1));
   if (!c.errors.length) f.forEach(k => out.push(M().fname(k) + tr('。') + M().fix(k)));
@@ -77,7 +77,7 @@ function step() {
       const t = turn(q), others = s.queue.filter(o => o !== q && m.seqOf(o).view === m.seqOf(q).view && o.scans.length && errOf(o.g, m.target(q)).every(x => x <= 4));
       return T(n, '转动层组', [...redo, t ? tr`在${VN()[t.v]}定位像上，让黄线与青色虚线平行：${t.d > 0 ? tr('顺时针 ↻') : tr('逆时针 ↺')} 约 ${Math.abs(t.d)} 度。可以拖动两端圆点，也可以点转动按钮。` : tr('让黄线与青色虚线平行。'), tr`现在偏差 ${Math.max(now.a.tilt, now.a.spin).toFixed(0)}°，要在 4° 以内。`, ...(others.length ? [tr`也可以选中 ${m.sname(others[0].key)}，点“复制定位”，再回到这条序列。`] : [])], [m.fix('tilt'), t ? `.vp[data-v=${t.v}] [data-rot="${Math.sign(t.d)}"]` : '#views']);
     }
-    if (now.a.cover < .95) {        // 位置已对准、换回默认参数就够时，问题在参数而不在位置
+    if (now.a.cover < .95) {        // If the position is right and the defaults would do, the problem is in the parameters, not the position
       const d = changed(q), ref = m.truth({ p: m.seqOf(q).p, g: q.g, pose: m.pose(), env: m.env() });
       if (d.text && ref.a.cover >= .95) return T(n + 2, '检查参数', [...redo, tr`现在${m.reg().body}覆盖 ${Math.round(now.a.cover * 100)}%，要达到 95%。`, d.text], [m.fix('cover'), d.sel]);
     }

@@ -1,14 +1,14 @@
-/* 操作台界面，各部位共用。部位内容在 regions.js，参数名称在 data.js 和 vendors.js，成像计算在 sim.js。
-   教学步骤在 guide.js，登录、学习记录和学员页面在 records.js，保存在 store.js，英文在 en.js。 */
+/* Console UI shared by all MRI regions. Region content is in regions.js, parameter names in data.js and vendors.js, imaging model in sim.js.
+   Teaching steps are in guide.js, sign-in, records and trainee pages in records.js, storage in store.js, English text in en.js. */
 (function () {
 'use strict';
 const { N, BASE, add, dot, scale } = Sim, { PREP, VENDORS, FLAWS } = DATA, { REGIONS } = REG;
 I18N.bind(DATA); I18N.bind(REG); I18N.set(I18N.initial());
 const CASES = [...DATA.HEAD, ...REG.CASES], VKEYS = ['ge', 'siemens', 'philips', 'uih'];
 let vk = 'ge', V = VENDORS.ge;
-try { const k = localStorage.getItem('mri-vendor'); if (VENDORS[k]) { vk = k; V = VENDORS[k]; } } catch (e) { /* 无法保存时用默认厂商 */ }
-function setVendor(k) { vk = k; V = VENDORS[k]; try { localStorage.setItem('mri-vendor', k); } catch (e) { /* 同上 */ } }
-/* 共用文字以 GE 名称书写，显示时换成当前厂商的名称 */
+try { const k = localStorage.getItem('mri-vendor'); if (VENDORS[k]) { vk = k; V = VENDORS[k]; } } catch (e) { /* Use the default vendor if storage is unavailable */ }
+function setVendor(k) { vk = k; V = VENDORS[k]; try { localStorage.setItem('mri-vendor', k); } catch (e) { /* Same as above */ } }
+/* Shared text uses GE names; replace them with the current vendor's names for display */
 const L = t => (V.terms || []).reduce((a, [x, y, word]) => word ? a.replace(new RegExp('(^|[^A-Za-z])' + x + '(?![A-Za-z])', 'g'), '$1' + y) : a.split(x).join(y), t);
 const sname = (k, r = S.region) => (V.seq && V.seq[r][k]) || REGIONS[r].seq[k].name, tab0 = () => Object.keys(V.tabs)[0];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -28,15 +28,15 @@ const ICON = {
 let H = null, S = null, busy = null, uid = 1, loading = null;
 const phantoms = {}, cache = new Map(), locCache = {};
 
-/* ---------- 状态 ---------- */
+/* ---------- State ---------- */
 const kase = () => CASES.find(c => c.id === S.id), reg = () => REGIONS[S.region], cur = () => S.queue.find(q => q.id === S.sel);
 const seqOf = q => reg().seq[q.key], asks = () => [...DATA.ASK, ...(reg().ask || [])], prepText = x => x.k === 'pad' ? { k: 'pad', t: reg().pad[0], why: reg().pad[1] } : x;
 const fname = k => k === 'cover' ? reg().cover : FLAWS.find(x => x[0] === k)[1], fix = k => L(({ ...DATA.FIX, ...reg().fix })[k]);
 function baseEnv(R) { return { b0: 3, coilBad: false, motion: 0, metal: null, lesions: [], resp: !!R.resp, hold: 22, r: R.r }; }
-let mode = 'practice'; try { const m = localStorage.getItem('mri-mode'); if (MODES[m]) mode = m; } catch (e) { /* 用默认方式 */ }
-function setMode(m) { mode = m; try { localStorage.setItem('mri-mode', m); } catch (e) { /* 同上 */ } }
-/* 厂商和方式三种检查共用，回到首页时取最近一次的选择 */
-function sync() { try { const k = localStorage.getItem('mri-vendor'), m = localStorage.getItem('mri-mode'); if (VENDORS[k]) { vk = k; V = VENDORS[k]; } if (MODES[m]) mode = m; } catch (e) { /* 保持现在的选择 */ } }
+let mode = 'practice'; try { const m = localStorage.getItem('mri-mode'); if (MODES[m]) mode = m; } catch (e) { /* Use the default mode */ }
+function setMode(m) { mode = m; try { localStorage.setItem('mri-mode', m); } catch (e) { /* Same as above */ } }
+/* Vendor and mode are shared by all modalities; read the latest choice when returning home */
+function sync() { try { const k = localStorage.getItem('mri-vendor'), m = localStorage.getItem('mri-mode'); if (VENDORS[k]) { vk = k; V = VENDORS[k]; } if (MODES[m]) mode = m; } catch (e) { /* Keep the current choice */ } }
 function newCase(id) {
   const c = CASES.find(x => x.id === id), R = REGIONS[c.region], free = !!c.free;
   S = { id, region: c.region, step: free ? 'scan' : 'intake', asked: [], decision: null, prep: free ? PREP.map(x => x.k) : [], coil: free ? R.coil[0][0] : '', mark: free ? R.mark[0][0] : '',
@@ -53,7 +53,7 @@ function pose() { const o = kase().pose, t = (o.t || [0, 0, 0]).slice(), m = reg
 function limitOf(c) { if (c.limit) return c.limit; const R = REGIONS[c.region]; return Math.round((c.need.reduce((a, k) => a + Sim.calc(R.seq[k].p, baseEnv(R)).time, 0) * 1.2 * (c.limitK || 1) + 15) / 10) * 10; }
 function best(id, v) { if (vk !== 'ge') id = vk + ':' + id; try { const o = JSON.parse(localStorage.getItem('mri-best') || '{}'); if (v !== undefined && !(o[id] >= v)) { o[id] = v; localStorage.setItem('mri-best', JSON.stringify(o)); } return o[id]; } catch (e) { return undefined; } }
 
-/* ---------- 体模按需载入 ---------- */
+/* ---------- Load phantoms on demand ---------- */
 async function load(id) {
   if (!phantoms[id]) {
     const R = REGIONS[id], [m, r] = await Promise.all([fetch(`ph/${id}.json`).then(r => r.json()), fetch(`ph/${id}.png`)]);
@@ -61,7 +61,7 @@ async function load(id) {
     const rd = r.body.getReader(), parts = []; let got = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const e = $('#load'); if (e) e.textContent = tr`正在载入${R.name}体模，${Math.min(99, Math.round(got / R.size * 100))}%`; }
     const p = await Sim.loadPhantom(await new Blob(parts).arrayBuffer(), m); p.lfov = R.lfov;
-    for (const k in phantoms) if (Object.keys(phantoms).length > 2) delete phantoms[k];   // 手机内存有限，只保留最近几个
+    for (const k in phantoms) if (Object.keys(phantoms).length > 2) delete phantoms[k];   // Phones have little memory, so keep only the most recent ones
     phantoms[id] = p;
   }
   return phantoms[id];
@@ -76,13 +76,13 @@ async function enter(region, state, then) {
   if (then) { then(); return; } if (state) S = state; else newCase(CASES.find(c => c.region === region).id); scrollTo(0, 0); draw();
 }
 
-/* ---------- 首页 ---------- */
-/* 各页共用的顶栏 */
+/* ---------- Home ---------- */
+/* Header shared by all pages */
 const topBar = p => Site.topBar(p), bindTop = f => Site.bindTop(f);
-const home = () => Site.home('mri');                         // 首页在 site.js，离开操作台后回到 MRI 一节
+const home = () => Site.home('mri');                         // The home page is in site.js; leaving the console returns to its MRI section
 function reset() { stopExamClock(); if (busy) busy.stop = true; loading = null; S = null; sync(); }
 const openRegion = id => { sync(); mode === 'exam' ? examIntro(id) : enter(id); };
-/* 数据来源页的 MRI 部分 */
+/* MRI part of the data sources page */
 const srcText = () => `
   <p>${tr('本页仅用于教学，不能用于诊断，也不能指导真实患者的扫描。病例均为虚构，病灶是后加的模拟病灶。扫描时间、信噪比、SAR 和图像对比由简化公式估算，与真实设备不同。界面布局为自行设计。本页为独立制作，与 GE HealthCare、西门子医疗、飞利浦和联影医疗无关。')}</p>
   <p>${tr('四家共用同一套默认扫描条件和成像计算，只换参数名称、单位、选项和操作顺序，因此不能用来比较各家设备的图像质量。默认条件参考公开的 GE 3.0T 扫描方案并取整，属教学用近似值，不是任何一家的出厂方案，也没有经过厂商核对。使用前应由带教老师按本院方案校准。')}</p>
@@ -91,14 +91,14 @@ const srcText = () => `
   <li>${tr('头部：ICBM 152 Nonlinear Asymmetrical template 2009c（Fonov V, Evans AC, Botteron K, Almli CR, McKinstry RC, Collins DL）。')}</li>
   <li>${tr('腰椎：')}<a href="https://zenodo.org/records/10159290">${tr('SPIDER 腰椎 MRI 数据集')}</a>${tr('，CC BY 4.0，经过重采样和组织分类。')}</li>
   <li>${tr('颈椎、膝、肩、上腹部、盆腔：')}<a href="https://zenodo.org/records/22688334">${tr('TotalSegmentator MRI 数据集')}</a>${tr('，CC BY 4.0，经过重采样、组织分类和外形补全。')}</li>
-  <li>${tr('头部血管：')}<a href="https://zenodo.org/records/17100418">${tr('IXI TOF-MRA 影像及血管标注')}</a>${tr('，CC BY 4.0，经过重采样和组织分类。')}</li></ul>
+  <li>${tr('头部血管：')}<a href="https://zenodo.org/records/17100418">${tr('IXI TOF-MRA 影像及血管标注')}</a>${tr('，源自 IXI 数据集，CC BY-SA 3.0，经过重采样和组织分类。')}</li></ul>
   <p lang="en">Copyright (C) 1993-2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University. Permission to use, copy, modify, and distribute this software and its documentation for any purpose and without fee is hereby granted, provided that the above copyright notice appear in all copies. The authors and McGill University make no representations about the suitability of this software for any purpose. It is provided "as is" without express or implied warranty. The authors are not responsible for any data loss, equipment damage, property loss, or injury to subjects or patients resulting from the use or misuse of this software package.</p></details>
   <details><summary>${tr('参数和组织数值的依据')}</summary><p>${tr('扫描参数参考威斯康星大学公开的 GE 方案：')}<a href="https://radiology.wisc.edu/wp-content/uploads/2024/01/MR_Spine.pdf">${tr('脊柱')}</a>${tr('、')}<a href="https://radiology.wisc.edu/wp-content/uploads/2025/06/MR-Cervical-Spine-Adult-SIGNA-Architect.pdf">${tr('颈椎')}</a>${tr('、')}<a href="https://radiology.wisc.edu/wp-content/uploads/2017/12/knee_3T.pdf">${tr('膝关节')}</a>${tr('、')}<a href="https://radiology.wisc.edu/wp-content/uploads/2018/11/3T_Shoulder.pdf">${tr('肩关节')}</a>${tr('。腹部和盆腔参考')} <a href="https://graphics.radnet.com/sites/corporate/files/assets/msk-mri-protocols/3TBODY%2012-01-16-3T.pdf">${tr('RadNet 3T 体部方案')}</a>${tr('，该方案没有写明厂商。')}</p><p>${tr('白质、灰质和肌肉的 T1、T2 取自')} <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3958261/table/t3-sensors-14-02182">${tr('Sensors 2014 表 3')}</a>${tr('。其他组织的数值取文献常见值并取整。')}</p></details>
   <details><summary>${tr('各厂商机型和名称的依据')}</summary>${VKEYS.map(k => `<p><b>${tr`${VENDORS[k].name} ${VENDORS[k].model}：`}</b>${VENDORS[k].why}${VENDORS[k].note}</p>`).join('')}<p>${tr('来源：')}<a href="https://caifuhao.eastmoney.com/news/20260103073524232157900">${tr('2025 年中标统计')}</a>${tr('、')}<a href="https://static.uni-graz.at/fileadmin/_files/_project_sites/_mri-lab/Documents/Siemens_VIDA_default.pdf">${tr('Vida 协议单')}</a>${tr('、')}<a href="https://academy.siemens-healthineers.com/_/en-us/smartsimulator-workbook-basics-scan-ui">${tr('西门子扫描界面培训资料')}</a>${tr('、')}<a href="https://adni-lde.loni.usc.edu/wp-content/uploads/2017/09/ADNI-3-Basic-Philips-R5.pdf">${tr('飞利浦协议单')}</a>${tr('、')}<a href="https://www.120shop.cn/e853601098">${tr('飞利浦中标记录')}</a>${tr('、')}<a href="https://eshare.shanghaitech.edu.cn/sbme/yxyx/!upload/file/20220325141708_33720.pdf">${tr('联影腰椎规范化扫描')}</a>${tr('。')}</p></details>`;
 
-/* ---------- 考核 ---------- */
+/* ---------- Exam ---------- */
 let examTimer = null;
-const examLimit = region => (8 + 4 * Math.max(...CASES.filter(c => c.region === region && !c.free).map(c => c.need.length))) * 60;   // 按该部位最多的序列数计，不会透露抽到哪类病例
+const examLimit = region => (8 + 4 * Math.max(...CASES.filter(c => c.region === region && !c.free).map(c => c.need.length))) * 60;   // Count the longest protocol of the region, so the kind of case drawn is not revealed
 const inExam = () => !!S && S.mode === 'exam' && !S.done;
 function examIntro(region) {
   const R = REGIONS[region], n = CASES.filter(c => c.region === region && !c.free).length, min = examLimit(region) / 60;
@@ -116,13 +116,13 @@ const examLeft = () => Math.max(0, S.limit - (Date.now() - S.began) / 1000);
 function startExamClock() { stopExamClock(); examTimer = setInterval(() => { if (!inExam()) { stopExamClock(); return; } clock(); if (examLeft() <= 0) { if (busy) busy.stop = true; busy = null; S.timeout = true; S.done = true; S.step = 'report'; $$('dialog').forEach(d => d.remove()); scrollTo(0, 0); draw(); } }, 1000); }
 function stopExamClock() { clearInterval(examTimer); examTimer = null; }
 addEventListener('beforeunload', e => { if (inExam()) e.preventDefault(); });
-/* 离开前确认；不在考核中就直接执行 */
+/* Confirm before leaving; run at once if not in an exam */
 function leave(go) {
   if (!inExam()) { go(); return; }
   Pages.confirm(tr('退出考核？'), tr('这次考核会记为未完成，不能继续。'), tr('退出考核'), () => { Store.abandon(S.attempt); S.done = true; go(); }, tr('继续考核'));
 }
 
-/* ---------- 外框 ---------- */
+/* ---------- Frame ---------- */
 const STEPS = [['intake', '筛查'], ['prep', '摆位'], ['scan', '扫描'], ['report', '评分']];
 function open(step) {
   const c = kase(); if (c.free) return step === 'scan'; if (S.done) return step === 'report' || (step === 'scan' && c.ok);
@@ -135,7 +135,7 @@ function draw() {
   <aside class="side" id="side"></aside></div>`;
   gates(); clock();
   Site.bindBar(Platform.MODS.mri, () => busy, draw);
-  $('#vsel').onchange = e => { if (busy) { e.target.value = vk; return; } setVendor(e.target.value); S.tab = tab0(); S.queue.forEach(q => { q.saved = false; }); draw(); };   // 参数含义不变，换厂商只换显示方式
+  $('#vsel').onchange = e => { if (busy) { e.target.value = vk; return; } setVendor(e.target.value); S.tab = tab0(); S.queue.forEach(q => { q.saved = false; }); draw(); };   // Parameters keep their meaning; only the display changes with the vendor
   $('#region').onchange = e => { if (busy) busy.stop = true; enter(e.target.value); };
   $$('[data-go]').forEach(b => b.onclick = () => { if (busy) return; S.step = b.dataset.go; scrollTo(0, 0); draw(); });
   if (S.step !== 'scan') sidePanel();
@@ -143,7 +143,7 @@ function draw() {
 }
 function gates() { $$('[data-go]').forEach(b => b.disabled = !open(b.dataset.go)); }
 function clock() { const c = kase(), e = $('#clock'); if (e) e.innerHTML = inExam() ? `<span class="${examLeft() < 120 ? 'bad' : ''}">${tr`考核剩余 ${`<b>${mmss(examLeft())}</b>`}`}</span>` : c.free ? `${tr('累计扫描')} <b>${mmss(S.time)}</b>` : c.ok || !S.done ? `<b>${mmss(S.time)}</b> / ${c.need.length ? mmss(limitOf(c)) : '10:00'}` : ''; }
-/* 筛查、摆位和评分页的右侧：教学显示步骤，考核显示规则，其他显示病例列表 */
+/* Right side of the screening, setup and score pages: steps when teaching, rules in an exam, otherwise the case list */
 function sidePanel() {
   if (S.mode === 'teach' && !S.done) { $('#side').innerHTML = '<div id="guide"></div>'; Guide.draw(); return; }
   if (inExam()) { $('#side').innerHTML = `<h2>${tr('考核中')}</h2><p class="mut">${tr`限时 ${S.limit / 60} 分钟，时间到自动交卷。`}</p><button class="wide" id="quit">${tr('退出考核')}</button>`; $('#quit').onclick = () => leave(home); return; }
@@ -157,7 +157,7 @@ function caseList() {
   $$('[data-case]').forEach(b => b.onclick = () => { newCase(b.dataset.case); scrollTo(0, 0); draw(); });
 }
 
-/* ---------- 安全筛查 ---------- */
+/* ---------- Safety screening ---------- */
 function intake() {
   const c = kase(), Q = asks(), el = $('#center');
   el.className = 'page'; el.innerHTML = `<h1>${c.title}</h1><p class="lead">${tr`${c.who}。${c.order}`}</p><p class="mut">${c.form}</p><h2>${tr('当面再问一遍')}</h2>
@@ -173,7 +173,7 @@ function intake() {
   };
 }
 
-/* ---------- 摆位准备 ---------- */
+/* ---------- Patient setup ---------- */
 const HASH = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const mix = (a, seed) => a.map((x, i) => [x, HASH(seed + i)]).sort((p, q) => p[1] - q[1]).map(x => x[0]);
 function prep() {
@@ -190,7 +190,7 @@ function prep() {
   };
 }
 
-/* ---------- 扫描台 ---------- */
+/* ---------- Scan console ---------- */
 function consoleView() {
   const R = reg(), el = $('#center'); el.className = 'stage';
   el.innerHTML = `<div class="seg vpick">${[...VIEWS.map(v => [v, VN[v]]), ['res', tr('图像')]].map(([k, n]) => `<button data-vp="${k}">${n}</button>`).join('')}</div>
@@ -216,7 +216,7 @@ const meta = q => q.scans.length ? tr`已扫描 ${q.scans.length} 次` : mmss(Si
 function times() { S.queue.forEach(q => { const s = $(`[data-q="${q.id}"] .num`); if (s) s.textContent = meta(q); }); }
 function select(id) { S.sel = id; const q = cur(); S.show = q.scans.length ? { q: q.id, n: q.scans.length - 1 } : null; S.side = S.show && !kase().free && !q.scans[S.show.n].qc ? 'qc' : 'par'; side(); drawViews(); result(); }
 
-/* 右侧面板：序列列表、参数或图像判断 */
+/* Right panel: sequence list, parameters or image review */
 function side() {
   const c = kase(), R = reg(), q = cur(), el = $('#side'), top = el.scrollTop;
   el.innerHTML = `${S.mode === 'teach' ? '<div id="guide"></div>' : ''}<div class="list">${S.queue.map(x => `<button class="it" data-q="${x.id}" aria-pressed="${x.id === S.sel}"><span>${sname(x.key)}</span><span class="num">${meta(x)}</span></button>`).join('')}</div>
@@ -250,7 +250,7 @@ function panel(q) {
       if (x.step) { const w = Math.min(x.max, Math.max(x.min, v)); if (w !== v && ev.type === 'input') return; v = x.int ? Math.round(w) : w; if (ev.type === 'change') i.value = v; }
       if (x.get(p) !== v) { x.set(p, v); q.saved = false; } if (ev.type === 'change') {
         if (x.k === 'pdir') { panel(q); $('#p-pdir').focus({ preventScroll: true }); }
-        else list.forEach(o => { const e = $('#p-' + o.k); if (e) { e.value = o.get(p); e.closest('.par').classList.toggle('chg', o.get(p) !== o.get(def)); } });   // 一个参数改变后，同步显示受影响的参数
+        else list.forEach(o => { const e = $('#p-' + o.k); if (e) { e.value = o.get(p); e.closest('.par').classList.toggle('chg', o.get(p) !== o.get(def)); } });   // After one parameter changes, refresh the parameters it affects
       } else i.closest('.par').classList.toggle('chg', x.get(p) !== x.get(def));
       readout(); drawViews(true); times(); Guide.draw();
     };
@@ -268,14 +268,14 @@ function readout() {
   const r = $('#run'); if (r && !busy) { r.textContent = `${V.run} ${mmss(c.time)}`; r.disabled = !!c.errors.length || !S.loc || (!!V.save && !q.saved); if (V.save) $('#saverx').disabled = !!c.errors.length || !S.loc || !!q.saved; }
 }
 
-/* 定位像和定位框 */
+/* Localizers and slice boxes */
 function loc(v) { const k = v + S.pos[v]; return locCache[k] || (locCache[k] = Sim.localizer(H, v, S.pos[v], pose(), env())); }
 function drawViews(only) {
   if (!S || !S.loc) return;
   VIEWS.forEach(v => { const [bg, top] = $$(`.vp[data-v=${v}] canvas`); if (!bg) return; if (!only) paint(bg, loc(v), 0, 1.02); overlay(v, top); });
 }
 function geo(v) { const F = reg().lfov, b = BASE[v], pos = S.pos[v], ax = v === 'cor' ? scale(b.n, -1) : b.n; return { b, pos, ax, F, to: p => [dot(p, b.u) / F + .5, dot(p, b.v) / F + .5] }; }
-function cut(cn, g, hu, hv, G) {            // 层面矩形与定位像平面的交线
+function cut(cn, g, hu, hv, G) {            // Line where a slice rectangle crosses the localizer plane
   const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => add(add(cn, g.u, a * hu), g.v, b * hv)), out = [];
   for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4], da = dot(a, G.b.n) - G.pos, db = dot(b, G.b.n) - G.pos; if (da * db < 0) out.push(G.to(add(a, add(b, a, -1), da / (da - db)))); }
   return out.length === 2 ? out : null;
@@ -287,7 +287,7 @@ function overlay(v, cv) {
   const x = cv.getContext('2d'); x.scale(dpr, dpr); const G = geo(v), g = q.g, p = q.p, F = Sim.frame(p, g), Y = '#ffd84a'; cv._h = [];
   const line = (a, b, c, l) => { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); x.moveTo(a[0] * w, a[1] * w); x.lineTo(b[0] * w, b[1] * w); x.stroke(); };
   const knob = e => { x.fillStyle = Y; x.beginPath(); x.arc(e[0] * w, e[1] * w, 6, 0, 7); x.fill(); cv._h.push(e); };
-  if (S.hint) {                              // 目标方向：经过目标范围中心
+  if (S.hint) {                              // Target direction, through the center of the target range
     const t = target(q); let d = cross(t.n, G.b.n), l = Math.hypot(...d); if (l < .5) { d = t.u; l = 1; }
     const k = G.F * .36 / l; x.setLineDash([6, 6]); line(G.to(add(t.c, d, -k)), G.to(add(t.c, d, k)), '#6fe0d8', 1.5); x.setLineDash([]);
   }
@@ -322,7 +322,7 @@ function bindView(v) {
 }
 addEventListener('resize', () => { if (S && S.step === 'scan') drawViews(true); });
 
-/* 图像显示 */
+/* Image display */
 function paint(cv, a, lo, hi, fu = 1, fv = 1, h = N) {
   const t = document.createElement('canvas'); t.width = N; t.height = h; const x = t.getContext('2d'), d = x.createImageData(N, h), k = 255 / (hi - lo);
   for (let i = 0; i < a.length; i++) { const v = (a[i] - lo) * k; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
@@ -331,7 +331,7 @@ function paint(cv, a, lo, hi, fu = 1, fv = 1, h = N) {
 }
 function memo(k, f) { let a = cache.get(k); if (!a) { a = f(); cache.set(k, a); if (cache.size > 420) cache.delete(cache.keys().next().value); } return a; }
 const slice = (sc, i, map) => memo(`${sc.id}/${map}/${i}`, () => Sim.scan(H, sc.p, sc.g, i, sc.pose, sc.env, sc.seed, map));
-/* 3D TOF 的最大密度投影，已去除头皮，只保留颅内范围 */
+/* Maximum intensity projection of the 3D TOF, scalp removed, intracranial range only */
 function mip(sc, ax) {
   return memo(`${sc.id}/mip/${ax}`, () => {
     const n = Sim.count(sc.p), F = Sim.frame(sc.p, sc.g), h = ax === 'a' ? N : n, out = new Float32Array(N * h), up = sc.g.n[2] >= 0;
@@ -360,7 +360,7 @@ function result() {
   foot.innerHTML = `${maps ? `<select id="map" aria-label="${tr('图像类型')}">${Object.entries(maps).map(([k, n]) => `<option value="${k}" ${S.show.map === k ? 'selected' : ''}>${tr(n)}</option>`).join('')}</select>` : ''}<button id="dim" aria-label="${tr('调暗')}">−</button><button id="lit" aria-label="${tr('调亮')}">+</button><input type="range" id="sl" min="0" max="${n - 1}" value="${S.show.i}" aria-label="${tr('翻层')}">`;
   const show = () => {
     const i = S.show.i, m = S.show.map, F = Sim.frame(sc.p, sc.g), hi = windowOf(sc, m) / S.show.w, isM = m[0] === 'm';
-    const lo = isM ? hi * .3 : 0;               // MIP 压低背景，突出血管
+    const lo = isM ? hi * .3 : 0;               // Darken the MIP background so that vessels stand out
     if (isM && m !== 'ma') paint($('#img'), mip(sc, m[1]), lo, hi, m === 'mc' ? F.fu : F.fv, n * sc.p.thk, n); else paint($('#img'), isM ? mip(sc, 'a') : slice(sc, i, m), lo, hi, F.fu, F.fv);
     $('#sl').style.visibility = isM ? 'hidden' : '';
     $('#rtag').innerHTML = `${sname(q.key)}${m !== 'img' && m !== 'dwi' ? tr('，') + tr(maps[m]) : ''}<br>${tr`第 ${S.show.n + 1} 次${isM ? '' : tr`，${i + 1} / ${n} 层`}`}`;
@@ -372,7 +372,7 @@ function result() {
   show();
 }
 
-/* 图像判断 */
+/* Image review */
 function truth(sc) {
   const s = reg().seq[sc.p.key], a = Sim.assess(H, sc.p, sc.g, sc.pose, sc.env, s.tgt, s.cov, s.ok), f = [], ep = sc.p.type === 'DWI';
   if (a.motion) f.push('motion'); if (a.fold > .02) f.push('fold'); if (sc.env.metal) f.push('metal'); if (a.snr < 5) f.push('noise'); if (a.cover < .95) f.push('cover');
@@ -394,7 +394,7 @@ function qcView() {
   $('#judge').onclick = () => { sc.qc = [...sel]; qcView(); Guide.draw(); };
 }
 
-/* 执行扫描：时间压缩播放，图像逐层计算 */
+/* Run a scan: playback is time-compressed and images are computed slice by slice */
 async function runScan() {
   if (busy) { busy.stop = true; return; }
   const q = cur(), st = S, e = env(), c = Sim.calc(q.p, e); if (c.errors.length || (V.save && !q.saved)) return;
@@ -413,9 +413,9 @@ async function runScan() {
   clock(); if (S.step === 'scan' && $('#rmid')) { $('#views').classList.remove('live'); side(); result(); }
 }
 
-/* ---------- 评分 ---------- */
+/* ---------- Scoring ---------- */
 const ramp = (x, good, zero) => Math.max(0, Math.min(1, (x - zero) / (good - zero)));
-/* 各项得分和常错项。常错项用代码记录，文字在 records.js 里按当前语言显示。 */
+/* Points per item and frequent mistakes. Mistakes are stored as codes; records.js shows them in the current language. */
 const ITEM = { decide: '暂停检查的决定', screen: '安全筛查', setup: '摆位准备', geo: '定位', image: '图像质量', judge: '图像判断', time: '时间与顺序' };
 function grade() {
   const c = kase(), R = reg(), Q = asks(), out = [], errors = [], it = (k, max, got, notes) => out.push({ k, n: tr(ITEM[k]), max, got: Math.round(got), notes }), err = e => { if (!errors.includes(e)) errors.push(e); };
@@ -453,7 +453,7 @@ function grade() {
   if (c.first && S.log.length && S.log[0] !== c.first) { pt *= .5; err('time:order'); tn.push(tr`应最先扫描 ${sname(c.first)}，它最能回答这次检查的问题。`); } it('time', 10, pt, tn);
   return { items: out, errors };
 }
-/* 图像问题中计入评分的部分：范围和角度另算；患者躁动但已固定时，不为运动扣分 */
+/* Image problems that count towards the score. Coverage and angle are scored separately; no motion penalty for a restless patient who was secured */
 const flawsOf = f => f.filter(x => !['cover', 'tilt'].includes(x) && !(x === 'motion' && S.prep.includes('pad') && kase().motion > 1));
 function report() {
   const c = kase(), g = grade(), sum = g.items.reduce((a, x) => a + x.got, 0), el = $('#center'), exam = S.mode === 'exam'; stopExamClock();
@@ -473,11 +473,11 @@ function saveNote() {
   e.textContent = !S.saved ? tr('正在保存成绩…') : S.saved === 'fail' ? tr('成绩没有保存到服务器，已暂存在这台设备上，下次打开时会自动重传。') : S.saved === 'remote' ? tr`${n}成绩已保存到你的学习记录，用时 ${mmss(S.used)}。` : tr`${n}成绩已保存在这台设备上，用时 ${mmss(S.used)}。`;
 }
 
-/* ---------- 启动 ---------- */
+/* ---------- Start ---------- */
 function start() { Pages.route() || Site.home(); }
 window.__mri = window.MRI = { $, $$, app, esc, mmss, topBar, bindTop, home, setMode, side, draw, VENDORS, REGIONS, VKEYS, sname, fname, fix, asks, prepText, cur, limitOf, best, L, inExam, leave, get V() { return V; }, get S() { return S; }, get H() { return H; }, grade, truth, env, pose, target, reg, seqOf, kase, CASES };
 Platform.add(Object.assign(Object.create(window.MRI), { id: 'mri', name: 'MRI', about: '练习序列、线圈、三平面定位和图像对比。', home, reset, open: openRegion, src: srcText }));
-/* 等 CT 和 X 线的脚本也登记好再画首页，否则首页可能少一个模块 */
+/* Wait until the CT and X-ray scripts have registered, otherwise the home page may miss a modality */
 const loaded = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
 Promise.all([Store.init(), loaded]).then(() => start());
 })();
